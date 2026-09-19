@@ -39,6 +39,28 @@ On a new empty database, the same file builds the complete schema from scratch.
 - `GET /health/db` — PostgreSQL connection
 - `GET /health/ai` — FastAPI/YOLO connection
 
+## Authentication
+
+Email/password authentication uses short-lived JWT access tokens and rotating,
+opaque refresh tokens. Refresh-token hashes and revocation state are stored in
+PostgreSQL; plaintext refresh tokens are returned only to the mobile client.
+
+- `POST /auth/register`
+- `POST /auth/login`
+- `POST /auth/refresh`
+- `POST /auth/logout`
+- `POST /auth/logout-all` — requires an access token
+- `GET /auth/me` — requires an access token
+
+Create the ignored local signing secret once before starting the backend:
+
+```bash
+openssl rand -base64 48 -out .jwt-access-secret
+```
+
+Protected endpoints expect `Authorization: Bearer <access-token>`. Passwords use
+Argon2id and are never stored or logged in plaintext.
+
 ## Scan endpoint
 
 - `POST /scans` with one multipart field named `image`

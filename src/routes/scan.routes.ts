@@ -1,10 +1,13 @@
 import { Router } from 'express';
 
+import { authenticate } from '../middleware/authenticate.js';
 import { uploadImage } from '../middleware/upload.js';
 import { AiRejectedImageError, analyzeImage } from '../services/ai.service.js';
 import { toScanResult } from '../services/scan-result.service.js';
 
 export const scanRouter = Router();
+
+scanRouter.use(authenticate);
 
 scanRouter.post('/', uploadImage.single('image'), async (request, response) => {
   if (!request.file) {

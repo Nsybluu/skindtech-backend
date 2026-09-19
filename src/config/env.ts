@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import 'dotenv/config';
 
 function readInteger(name: string, fallback: number, minimum = 1): number {
@@ -37,13 +40,48 @@ function readOrigins(): string[] {
     .filter(Boolean);
 }
 
+function readJwtAccessSecret(nodeEnv: string): string {
+  const directValue = process.env.JWT_ACCESS_SECRET?.trim();
+  if (directValue) {
+    if (Buffer.byteLength(directValue, 'utf8') < 32) {
+      throw new Error('JWT_ACCESS_SECRET must contain at least 32 bytes');
+    }
+    return directValue;
+  }
+
+  const configuredFile = process.env.JWT_ACCESS_SECRET_FILE?.trim();
+  const secretFile = configuredFile || (nodeEnv === 'production' ? '' : '.jwt-access-secret');
+  if (!secretFile) {
+    throw new Error('JWT_ACCESS_SECRET or JWT_ACCESS_SECRET_FILE is required');
+  }
+
+  let fileValue: string;
+  try {
+    fileValue = readFileSync(resolve(process.cwd(), secretFile), 'utf8').trim();
+  } catch {
+    throw new Error(`Could not read JWT access secret file: ${secretFile}`);
+  }
+
+  if (Buffer.byteLength(fileValue, 'utf8') < 32) {
+    throw new Error('JWT access secret file must contain at least 32 bytes');
+  }
+  return fileValue;
+}
+
+const nodeEnv = process.env.NODE_ENV?.trim() || 'development';
+
 export const env = Object.freeze({
-  nodeEnv: process.env.NODE_ENV?.trim() || 'development',
+  nodeEnv,
   port: readInteger('PORT', 3000),
   databaseUrl: readDatabaseUrl(),
   databasePoolMax: readInteger('DATABASE_POOL_MAX', 10),
   databaseIdleTimeoutMs: readInteger('DATABASE_IDLE_TIMEOUT_MS', 30_000),
   databaseConnectionTimeoutMs: readInteger('DATABASE_CONNECTION_TIMEOUT_MS', 5_000),
+  jwtAccessSecret: readJwtAccessSecret(nodeEnv),
+  jwtAccessTokenTtlSeconds: readInteger('JWT_ACCESS_TOKEN_TTL_SECONDS', 15 * 60),
+  refreshTokenTtlDays: readInteger('REFRESH_TOKEN_TTL_DAYS', 30),
+  jwtIssuer: process.env.JWT_ISSUER?.trim() || 'skindtech-backend',
+  jwtAudience: process.env.JWT_AUDIENCE?.trim() || 'skindtech-app',
   aiServiceUrl: process.env.AI_SERVICE_URL?.trim() || 'http://localhost:8000',
   aiTimeoutMs: readInteger('AI_TIMEOUT_MS', 30_000),
   maxUploadBytes: readInteger('MAX_UPLOAD_BYTES', 10 * 1024 * 1024),

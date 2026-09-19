@@ -3,6 +3,7 @@ import express from 'express';
 
 import { env } from './config/env.js';
 import { errorHandler } from './middleware/error-handler.js';
+import { authRouter } from './routes/auth.routes.js';
 import { healthRouter } from './routes/health.routes.js';
 import { scanRouter } from './routes/scan.routes.js';
 
@@ -14,6 +15,7 @@ export function createApp() {
   app.use(express.json({ limit: '1mb' }));
 
   app.use('/health', healthRouter);
+  app.use('/auth', authRouter);
   app.use('/scans', scanRouter);
 
   app.use(errorHandler);
