@@ -80,6 +80,8 @@ export const env = Object.freeze({
   jwtAccessSecret: readJwtAccessSecret(nodeEnv),
   jwtAccessTokenTtlSeconds: readInteger('JWT_ACCESS_TOKEN_TTL_SECONDS', 15 * 60),
   refreshTokenTtlDays: readInteger('REFRESH_TOKEN_TTL_DAYS', 30),
+  refreshReuseGraceSeconds: readInteger('REFRESH_REUSE_GRACE_SECONDS', 15, 0),
+  accessRotationGraceSeconds: readInteger('ACCESS_ROTATION_GRACE_SECONDS', 60, 0),
   jwtIssuer: process.env.JWT_ISSUER?.trim() || 'skindtech-backend',
   jwtAudience: process.env.JWT_AUDIENCE?.trim() || 'skindtech-app',
   aiServiceUrl: process.env.AI_SERVICE_URL?.trim() || 'http://localhost:8000',

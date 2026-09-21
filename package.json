@@ -9,6 +9,9 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test tests/**/*.test.ts",
+    "test:integration": "RUN_AUTH_INTEGRATION_TESTS=1 node --import tsx --test tests/**/*.test.ts",
+    "test:integration:strict": "REFRESH_REUSE_GRACE_SECONDS=0 ACCESS_ROTATION_GRACE_SECONDS=0 RUN_AUTH_INTEGRATION_TESTS=1 node --import tsx --test tests/**/*.test.ts",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:migrate:status": "tsx src/db/migrate.ts --status"
   },

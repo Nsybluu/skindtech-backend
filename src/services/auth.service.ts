@@ -6,6 +6,7 @@ import { env } from '../config/env.js';
 import { pool } from '../db/pool.js';
 import { withTransaction } from '../db/transaction.js';
 import type { AuthResult, AuthUser, DeviceInfo } from '../domain/auth.js';
+import { canRetryRotatedSession } from '../domain/session-policy.js';
 import { AppError } from '../errors/app-error.js';
 import { hashPassword, performDummyPasswordCheck, verifyPassword } from './password.service.js';
 import {
@@ -28,7 +29,14 @@ type RefreshSessionRow = UserRow & {
   device_name: string | null;
   expires_at: Date;
   revoked_at: Date | null;
+  revoked_reason: string | null;
   replaced_by_session_id: string | null;
+  within_reuse_grace: boolean;
+  family_has_active_session: boolean;
+};
+
+type SessionOwnerRow = {
+  user_id: string;
 };
 
 function toAuthUser(row: UserRow): AuthUser {
@@ -45,6 +53,20 @@ function defaultDisplayName(email: string): string {
 
 function isUniqueViolation(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === '23505';
+}
+
+async function lockSessionOwner(client: PoolClient, tokenHash: string): Promise<boolean> {
+  const owner = await client.query<SessionOwnerRow>(
+    'SELECT user_id FROM auth_sessions WHERE token_hash = $1',
+    [tokenHash],
+  );
+  const userId = owner.rows[0]?.user_id;
+  if (!userId) return false;
+
+  // Serialize refresh and logout decisions for every session family owned by
+  // this user so a grace retry cannot race a family-wide revocation.
+  const lock = await client.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [userId]);
+  return lock.rowCount === 1;
 }
 
 async function issueSession(
@@ -139,6 +161,8 @@ export async function rotateRefreshToken(refreshToken: string): Promise<AuthResu
   const tokenHash = hashRefreshToken(refreshToken);
 
   const result = await withTransaction(async (client) => {
+    if (!(await lockSessionOwner(client, tokenHash))) return { kind: 'invalid' } as const;
+
     const query = await client.query<RefreshSessionRow>(
       `
         SELECT
@@ -148,7 +172,20 @@ export async function rotateRefreshToken(refreshToken: string): Promise<AuthResu
           s.device_name,
           s.expires_at,
           s.revoked_at,
+          s.revoked_reason,
           s.replaced_by_session_id,
+          (
+            $2::integer > 0
+            AND s.revoked_at IS NOT NULL
+            AND s.revoked_at > now() - make_interval(secs => $2::integer)
+          ) AS within_reuse_grace,
+          EXISTS (
+            SELECT 1
+            FROM auth_sessions active
+            WHERE active.family_id = s.family_id
+              AND active.revoked_at IS NULL
+              AND active.expires_at > now()
+          ) AS family_has_active_session,
           u.id,
           u.email,
           u.password_hash,
@@ -158,12 +195,30 @@ export async function rotateRefreshToken(refreshToken: string): Promise<AuthResu
         WHERE s.token_hash = $1
         FOR UPDATE OF s
       `,
-      [tokenHash],
+      [tokenHash, env.refreshReuseGraceSeconds],
     );
     const session = query.rows[0];
     if (!session) return { kind: 'invalid' } as const;
 
     if (session.revoked_at) {
+      if (canRetryRotatedSession({
+        revokedReason: session.revoked_reason,
+        replacedBySessionId: session.replaced_by_session_id,
+        withinReuseGrace: session.within_reuse_grace,
+        familyHasActiveSession: session.family_has_active_session,
+      })) {
+        const retry = await issueSession(
+          client,
+          session,
+          {
+            platform: session.platform,
+            ...(session.device_name ? { deviceName: session.device_name } : {}),
+          },
+          session.family_id,
+        );
+        return { kind: 'success', auth: retry } as const;
+      }
+
       if (session.replaced_by_session_id) {
         await client.query(
           `
@@ -218,25 +273,37 @@ export async function rotateRefreshToken(refreshToken: string): Promise<AuthResu
 
 export async function logoutSession(refreshToken: string): Promise<void> {
   const tokenHash = hashRefreshToken(refreshToken);
-  await pool.query(
-    `
-      UPDATE auth_sessions
-      SET revoked_at = now(), revoked_reason = 'logout'
-      WHERE token_hash = $1 AND revoked_at IS NULL
-    `,
-    [tokenHash],
-  );
+  await withTransaction(async (client) => {
+    if (!(await lockSessionOwner(client, tokenHash))) return;
+
+    await client.query(
+      `
+        UPDATE auth_sessions
+        SET revoked_at = now(), revoked_reason = 'logout'
+        WHERE family_id = (
+          SELECT family_id
+          FROM auth_sessions
+          WHERE token_hash = $1
+        )
+          AND revoked_at IS NULL
+      `,
+      [tokenHash],
+    );
+  });
 }
 
 export async function logoutAllSessions(userId: string): Promise<void> {
-  await pool.query(
-    `
-      UPDATE auth_sessions
-      SET revoked_at = now(), revoked_reason = 'logout_all'
-      WHERE user_id = $1 AND revoked_at IS NULL
-    `,
-    [userId],
-  );
+  await withTransaction(async (client) => {
+    await client.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [userId]);
+    await client.query(
+      `
+        UPDATE auth_sessions
+        SET revoked_at = now(), revoked_reason = 'logout_all'
+        WHERE user_id = $1 AND revoked_at IS NULL
+      `,
+      [userId],
+    );
+  });
 }
 
 export async function getAuthUser(userId: string): Promise<AuthUser> {

@@ -44,6 +44,8 @@ On a new empty database, the same file builds the complete schema from scratch.
 Email/password authentication uses short-lived JWT access tokens and rotating,
 opaque refresh tokens. Refresh-token hashes and revocation state are stored in
 PostgreSQL; plaintext refresh tokens are returned only to the mobile client.
+Short grace windows make a lost refresh response or a parallel refresh retryable
+without weakening immediate family-wide revocation on logout or detected reuse.
 
 - `POST /auth/register`
 - `POST /auth/login`
@@ -60,6 +62,20 @@ openssl rand -base64 48 -out .jwt-access-secret
 
 Protected endpoints expect `Authorization: Bearer <access-token>`. Passwords use
 Argon2id and are never stored or logged in plaintext.
+
+`REFRESH_REUSE_GRACE_SECONDS` controls retry tolerance for a recently rotated
+refresh token, while `ACCESS_ROTATION_GRACE_SECONDS` lets already in-flight API
+requests finish briefly after rotation. Set either value to `0` to disable that
+grace without lengthening either token's configured lifetime.
+
+Run the non-mutating test command with `npm test`. Auth integration tests require
+the local development database and create only temporary `probe-node-*` users,
+which are deleted automatically:
+
+```bash
+npm run test:integration
+npm run test:integration:strict
+```
 
 ## Scan endpoint
 
