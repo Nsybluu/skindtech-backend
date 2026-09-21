@@ -105,8 +105,10 @@ Rejected images return `422 AI_REJECTED_IMAGE` with an optional
 return `504 AI_TIMEOUT`.
 
 The backend currently returns scan results to the app but does not persist
-photos or history. The amount/severity labels are display-only count bands
-(1–5 mild, 6–15 moderate, 16+ high/severe), not a clinical grading system.
+photos or history. `amount` is a display-only count band, while `severity`
+uses a display heuristic that weights inflammatory lesions more heavily.
+Neither value is a diagnosis or a validated clinical grading system; the
+weights require clinical-advisor sign-off.
 
 ## Source layout
 
