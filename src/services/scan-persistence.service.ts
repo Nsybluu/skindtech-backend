@@ -22,14 +22,15 @@ export async function persistCompletedScan(
   const result = toScanResult(persistedAnalysis, { id: scanId, scannedAt: completedAt });
 
   await withTransaction(async (client) => {
+    await client.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [userId]);
     await client.query(
       `
         INSERT INTO scans (
           id, user_id, status, acne_count, amount_level, severity,
-          model_name, model_version, skin_profile_snapshot,
+          model_name, model_version, skin_profile_snapshot, image_width, image_height,
           started_at, completed_at, created_at
         )
-        VALUES ($1, $2, 'completed', $3, $4, $5, $6, $7, $8, $9, $9, $9)
+        VALUES ($1, $2, 'completed', $3, $4, $5, $6, $7, $8, $9, $10, $11, $11, $11)
       `,
       [
         scanId,
@@ -40,6 +41,8 @@ export async function persistCompletedScan(
         'yolov8s-p2',
         analysis.modelVersion,
         skinProfileSnapshot,
+        analysis.image.width,
+        analysis.image.height,
         completedAt,
       ],
     );

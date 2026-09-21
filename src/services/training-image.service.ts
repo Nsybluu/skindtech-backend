@@ -12,6 +12,13 @@ export type TrainingImageStorage = {
   delete(key: string): Promise<void>;
 };
 
+export class TrainingImageStorageUnavailableError extends Error {
+  constructor() {
+    super('Training image storage is not configured');
+    this.name = 'TrainingImageStorageUnavailableError';
+  }
+}
+
 let r2Storage: TrainingImageStorage | null | undefined;
 
 function getR2Storage(): TrainingImageStorage | null {
@@ -129,4 +136,16 @@ export async function storeConsentedTrainingImage(
     }
     return true;
   });
+}
+
+export async function deleteTrainingImages(
+  storageKeys: string[],
+  storage: TrainingImageStorage | null = getR2Storage(),
+): Promise<void> {
+  if (storageKeys.length === 0) return;
+  if (!storage) throw new TrainingImageStorageUnavailableError();
+
+  for (const storageKey of storageKeys) {
+    await storage.delete(storageKey);
+  }
 }

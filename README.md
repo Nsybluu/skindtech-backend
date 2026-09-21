@@ -141,6 +141,20 @@ credentials must be scoped to that bucket and must never be shipped to the
 mobile app. Leaving all four variables blank disables local image storage
 while keeping scan persistence operational.
 
+## History and privacy controls
+
+All routes are scoped to the authenticated user:
+
+- `GET /scans?limit=&cursor=` returns newest-first history and an opaque cursor.
+- `GET /scans/:id` returns one scan or `404 SCAN_NOT_FOUND`.
+- `DELETE /scans` deletes history and its private R2 objects, then returns `204`.
+- `DELETE /account` returns `204` after cascading all user data. Password-based
+  accounts send `{ "password": "..." }`; passwordless Google accounts send `{}`.
+
+Deletion fails closed with `503 STORAGE_UNAVAILABLE` if private objects exist
+but R2 cannot be reached/configured, preventing database metadata from being
+silently discarded while files remain behind.
+
 ## Source layout
 
 - `src/config` — validated environment configuration

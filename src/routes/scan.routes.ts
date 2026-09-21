@@ -13,9 +13,15 @@ import {
   analyzeImage,
 } from '../services/ai.service.js';
 import { getSkinProfile } from '../services/profile.service.js';
+import { deleteScanHistory } from '../services/privacy.service.js';
+import { getScan, listScans } from '../services/scan-history.service.js';
 import { persistCompletedScan } from '../services/scan-persistence.service.js';
-import { storeConsentedTrainingImage } from '../services/training-image.service.js';
+import {
+  storeConsentedTrainingImage,
+  TrainingImageStorageUnavailableError,
+} from '../services/training-image.service.js';
 import { parseBody } from '../validation/auth.schemas.js';
+import { scanIdSchema, scanListQuerySchema } from '../validation/privacy.schemas.js';
 import { skinProfileSchema } from '../validation/profile.schemas.js';
 
 export const scanRouter = Router();
@@ -44,6 +50,34 @@ async function skinProfileSnapshot(userId: string, value: unknown): Promise<Skin
   }
   return parseBody(skinProfileSchema, parsed);
 }
+
+scanRouter.get('/', async (request, response) => {
+  const auth = getAuthContext(response);
+  const query = parseBody(scanListQuerySchema, request.query);
+  response.json({ status: 'success', data: await listScans(auth.userId, query) });
+});
+
+scanRouter.get('/:id', async (request, response) => {
+  const auth = getAuthContext(response);
+  const scanId = parseBody(scanIdSchema, request.params.id);
+  response.json({
+    status: 'success',
+    data: { scan: await getScan(auth.userId, scanId) },
+  });
+});
+
+scanRouter.delete('/', async (_request, response) => {
+  const auth = getAuthContext(response);
+  try {
+    await deleteScanHistory(auth.userId);
+  } catch (error) {
+    if (error instanceof TrainingImageStorageUnavailableError) {
+      throw new AppError(503, 'STORAGE_UNAVAILABLE');
+    }
+    throw error;
+  }
+  response.status(204).end();
+});
 
 scanRouter.post('/', scanRateLimit, uploadImage.single('image'), async (request, response) => {
   if (!request.file) {

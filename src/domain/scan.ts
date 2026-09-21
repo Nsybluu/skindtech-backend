@@ -31,7 +31,7 @@ export type ScanResult = {
   id: string;
   scannedAt: string;
   modelVersion: string;
-  image: { width: number; height: number };
+  image?: { width: number; height: number };
   amount: AcneAmount;
   severity: Severity;
   detectedTypes: Array<{

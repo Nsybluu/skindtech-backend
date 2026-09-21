@@ -3,6 +3,7 @@ import express from 'express';
 
 import { env } from './config/env.js';
 import { errorHandler } from './middleware/error-handler.js';
+import { accountRouter } from './routes/account.routes.js';
 import { authRouter } from './routes/auth.routes.js';
 import { consentRouter } from './routes/consent.routes.js';
 import { healthRouter } from './routes/health.routes.js';
@@ -18,6 +19,7 @@ export function createApp() {
 
   app.use('/health', healthRouter);
   app.use('/auth', authRouter);
+  app.use('/account', accountRouter);
   app.use('/profile', profileRouter);
   app.use('/consents', consentRouter);
   app.use('/scans', scanRouter);
