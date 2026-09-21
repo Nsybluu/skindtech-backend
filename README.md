@@ -122,6 +122,25 @@ All routes below require an access token:
 Consent history is append-only. A missing consent returns `granted: false`; it
 does not authorize image storage.
 
+## Scan persistence and Cloudflare R2
+
+Successful `POST /scans` requests persist the scan, its detections, model
+version, and a skin-profile snapshot in PostgreSQL. The returned scan `id` is
+the database UUID.
+
+Original photos are never stored unless the request includes
+`allowTrainingStorage=true` and the user's latest `ai-training` consent is
+granted. Before upload, the backend applies orientation and strips EXIF. The
+private R2 object key, SHA-256 hash, dimensions, consent ID, and retention
+purpose are stored in `scan_images`; the image bytes are not stored in
+PostgreSQL.
+
+Configure a private Cloudflare R2 bucket with `R2_ACCOUNT_ID`,
+`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_TRAINING_BUCKET`. The
+credentials must be scoped to that bucket and must never be shipped to the
+mobile app. Leaving all four variables blank disables local image storage
+while keeping scan persistence operational.
+
 ## Source layout
 
 - `src/config` — validated environment configuration

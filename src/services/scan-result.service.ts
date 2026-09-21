@@ -4,9 +4,13 @@ import { amountFromTotal, severityFromCounts } from '../domain/grading.js';
 import type {
   AcneLesionType,
   AiAnalyzeResponse,
+  ScanResult,
 } from '../domain/scan.js';
 
-export function toScanResult(analysis: AiAnalyzeResponse) {
+export function toScanResult(
+  analysis: AiAnalyzeResponse,
+  identity: { id: string; scannedAt: Date } = { id: randomUUID(), scannedAt: new Date() },
+): ScanResult {
   const detectedTypes = (Object.entries(analysis.counts) as [AcneLesionType, number][])
     .filter(([, count]) => count > 0)
     .map(([type, count]) => {
@@ -22,8 +26,8 @@ export function toScanResult(analysis: AiAnalyzeResponse) {
     });
 
   return {
-    id: randomUUID(),
-    scannedAt: new Date().toISOString(),
+    id: identity.id,
+    scannedAt: identity.scannedAt.toISOString(),
     modelVersion: analysis.modelVersion,
     image: analysis.image,
     amount: amountFromTotal(analysis.total),

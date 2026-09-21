@@ -47,6 +47,28 @@ function readStringList(name: string): string[] {
     .filter(Boolean);
 }
 
+function readR2Config(): {
+  accountId: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  trainingBucket: string;
+} | null {
+  const values = {
+    accountId: process.env.R2_ACCOUNT_ID?.trim() || '',
+    accessKeyId: process.env.R2_ACCESS_KEY_ID?.trim() || '',
+    secretAccessKey: process.env.R2_SECRET_ACCESS_KEY?.trim() || '',
+    trainingBucket: process.env.R2_TRAINING_BUCKET?.trim() || '',
+  };
+  const configuredCount = Object.values(values).filter(Boolean).length;
+  if (configuredCount === 0) return null;
+  if (configuredCount !== Object.keys(values).length) {
+    throw new Error(
+      'R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, and R2_TRAINING_BUCKET must be set together',
+    );
+  }
+  return values;
+}
+
 function readJwtAccessSecret(nodeEnv: string): string {
   const directValue = process.env.JWT_ACCESS_SECRET?.trim();
   if (directValue) {
@@ -96,5 +118,6 @@ export const env = Object.freeze({
   aiServiceToken: process.env.AI_SERVICE_TOKEN?.trim() || null,
   aiTimeoutMs: readInteger('AI_TIMEOUT_MS', 30_000),
   maxUploadBytes: readInteger('MAX_UPLOAD_BYTES', 10 * 1024 * 1024),
+  r2: readR2Config(),
   clientOrigins: readOrigins(),
 });
