@@ -6,6 +6,7 @@ import { AppError } from '../errors/app-error.js';
 const email = z.string().trim().toLowerCase().email().max(255);
 const password = z.string().min(8).max(128);
 const refreshToken = z.string().min(32).max(512);
+const googleIdToken = z.string().trim().min(100).max(16_384);
 
 const device = z
   .object({
@@ -27,10 +28,12 @@ export const loginSchema = registerSchema;
 
 export const refreshSchema = z.object({ refreshToken }).strict();
 export const logoutSchema = refreshSchema;
+export const googleLoginSchema = z.object({ idToken: googleIdToken, device }).strict();
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type RefreshInput = z.infer<typeof refreshSchema>;
+export type GoogleLoginInput = z.infer<typeof googleLoginSchema>;
 
 export function parseBody<T>(schema: ZodType<T>, body: unknown): T {
   const result = schema.safeParse(body);

@@ -49,6 +49,7 @@ without weakening immediate family-wide revocation on logout or detected reuse.
 
 - `POST /auth/register`
 - `POST /auth/login`
+- `POST /auth/google` — exchanges a verified Google ID token for an app session
 - `POST /auth/refresh`
 - `POST /auth/logout`
 - `POST /auth/logout-all` — requires an access token
@@ -67,6 +68,17 @@ Argon2id and are never stored or logged in plaintext.
 refresh token, while `ACCESS_ROTATION_GRACE_SECONDS` lets already in-flight API
 requests finish briefly after rotation. Set either value to `0` to disable that
 grace without lengthening either token's configured lifetime.
+
+Google Sign-In accepts `{ idToken, device? }` and returns the same session shape
+as email login. Set `GOOGLE_OAUTH_CLIENT_IDS` to the comma-separated allowlist of
+OAuth client IDs used by the app. The backend verifies Google's signature,
+issuer, expiry, audience, authorized party, subject, and verified email before
+creating a session. Google `sub` is the stable provider identifier; email is not.
+
+If a Google identity collides with an existing non-Gmail/non-Workspace email,
+the endpoint returns `409 ACCOUNT_LINK_REQUIRED` instead of silently joining two
+accounts. Gmail and Workspace addresses can be linked automatically because
+Google is authoritative for those addresses.
 
 Run the non-mutating test command with `npm test`. Auth integration tests require
 the local development database and create only temporary `probe-node-*` users,

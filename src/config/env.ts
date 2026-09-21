@@ -40,6 +40,13 @@ function readOrigins(): string[] {
     .filter(Boolean);
 }
 
+function readStringList(name: string): string[] {
+  return (process.env[name] ?? '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean);
+}
+
 function readJwtAccessSecret(nodeEnv: string): string {
   const directValue = process.env.JWT_ACCESS_SECRET?.trim();
   if (directValue) {
@@ -84,6 +91,7 @@ export const env = Object.freeze({
   accessRotationGraceSeconds: readInteger('ACCESS_ROTATION_GRACE_SECONDS', 60, 0),
   jwtIssuer: process.env.JWT_ISSUER?.trim() || 'skindtech-backend',
   jwtAudience: process.env.JWT_AUDIENCE?.trim() || 'skindtech-app',
+  googleOauthClientIds: readStringList('GOOGLE_OAUTH_CLIENT_IDS'),
   aiServiceUrl: process.env.AI_SERVICE_URL?.trim() || 'http://localhost:8000',
   aiTimeoutMs: readInteger('AI_TIMEOUT_MS', 30_000),
   maxUploadBytes: readInteger('MAX_UPLOAD_BYTES', 10 * 1024 * 1024),

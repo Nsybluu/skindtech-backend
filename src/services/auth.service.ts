@@ -6,6 +6,7 @@ import { env } from '../config/env.js';
 import { pool } from '../db/pool.js';
 import { withTransaction } from '../db/transaction.js';
 import type { AuthResult, AuthUser, DeviceInfo } from '../domain/auth.js';
+import type { VerifiedExternalIdentity } from '../domain/external-identity.js';
 import { canRetryRotatedSession } from '../domain/session-policy.js';
 import { AppError } from '../errors/app-error.js';
 import { hashPassword, performDummyPasswordCheck, verifyPassword } from './password.service.js';
@@ -39,6 +40,10 @@ type SessionOwnerRow = {
   user_id: string;
 };
 
+type ExternalAccountRow = UserRow & {
+  account_id: string;
+};
+
 function toAuthUser(row: UserRow): AuthUser {
   return {
     id: row.id,
@@ -67,6 +72,18 @@ async function lockSessionOwner(client: PoolClient, tokenHash: string): Promise<
   // this user so a grace retry cannot race a family-wide revocation.
   const lock = await client.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [userId]);
   return lock.rowCount === 1;
+}
+
+async function lockExternalIdentity(
+  client: PoolClient,
+  identity: VerifiedExternalIdentity,
+): Promise<void> {
+  // Keep account creation deterministic when the same identity or email signs
+  // in concurrently. The database constraints remain the final safety net.
+  await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+    `${identity.provider}:${identity.subject}`,
+  ]);
+  await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 1))', [identity.email]);
 }
 
 async function issueSession(
@@ -108,6 +125,7 @@ export async function registerWithEmail(
 
   try {
     return await withTransaction(async (client) => {
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 1))', [email]);
       const result = await client.query<UserRow>(
         `
           INSERT INTO users (email, password_hash, display_name, last_login_at)
@@ -153,6 +171,88 @@ export async function loginWithEmail(
 
   return withTransaction(async (client) => {
     await client.query('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id]);
+    return issueSession(client, user, device);
+  });
+}
+
+export async function loginWithExternalIdentity(
+  identity: VerifiedExternalIdentity,
+  device: DeviceInfo,
+): Promise<AuthResult> {
+  return withTransaction(async (client) => {
+    await lockExternalIdentity(client, identity);
+
+    const accountResult = await client.query<ExternalAccountRow>(
+      `
+        SELECT
+          a.id AS account_id,
+          u.id,
+          u.email,
+          u.password_hash,
+          u.display_name
+        FROM auth_accounts a
+        JOIN users u ON u.id = a.user_id
+        WHERE a.provider = $1 AND a.provider_user_id = $2
+        FOR UPDATE OF a, u
+      `,
+      [identity.provider, identity.subject],
+    );
+    const existingAccount = accountResult.rows[0];
+    if (existingAccount) {
+      await client.query('UPDATE users SET last_login_at = now() WHERE id = $1', [
+        existingAccount.id,
+      ]);
+      return issueSession(client, existingAccount, device);
+    }
+
+    const userResult = await client.query<UserRow>(
+      `
+        SELECT id, email, password_hash, display_name
+        FROM users
+        WHERE email = $1
+        FOR UPDATE
+      `,
+      [identity.email],
+    );
+    let user = userResult.rows[0];
+
+    if (user && !identity.emailAuthoritative) {
+      throw new AppError(409, 'ACCOUNT_LINK_REQUIRED');
+    }
+
+    if (user) {
+      await client.query(
+        `
+          UPDATE users
+          SET email_verified_at = COALESCE(email_verified_at, now()),
+              last_login_at = now()
+          WHERE id = $1
+        `,
+        [user.id],
+      );
+    } else {
+      const created = await client.query<UserRow>(
+        `
+          INSERT INTO users (
+            email, password_hash, display_name, email_verified_at, last_login_at
+          )
+          VALUES ($1, NULL, $2, now(), now())
+          RETURNING id, email, password_hash, display_name
+        `,
+        [identity.email, identity.displayName ?? defaultDisplayName(identity.email)],
+      );
+      user = created.rows[0];
+      if (!user) throw new Error('External user insert returned no row');
+    }
+
+    await client.query(
+      `
+        INSERT INTO auth_accounts (user_id, provider, provider_user_id)
+        VALUES ($1, $2, $3)
+      `,
+      [user.id, identity.provider, identity.subject],
+    );
+
     return issueSession(client, user, device);
   });
 }

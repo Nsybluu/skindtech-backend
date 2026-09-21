@@ -160,6 +160,17 @@ describe(
       assert.equal(winnerAccess.statusCode, 401);
     });
 
+    test('Google Sign-In fails closed when no client ID is configured', {
+      skip: env.googleOauthClientIds.length !== 0,
+    }, async () => {
+      const response = await call<unknown>('POST', '/auth/google', {
+        idToken: 'x'.repeat(100),
+        device: { platform: 'ios' },
+      });
+      assert.equal(response.statusCode, 503);
+      assert.equal(response.body.error?.code, 'GOOGLE_SIGN_IN_UNAVAILABLE');
+    });
+
     test('replay after the refresh grace revokes the entire family', async () => {
       const initial = await register();
       const rotated = await refresh(initial.refreshToken);

@@ -4,13 +4,16 @@ import { getAuthContext, authenticate } from '../middleware/authenticate.js';
 import { credentialRateLimit, refreshRateLimit } from '../middleware/auth-rate-limit.js';
 import {
   getAuthUser,
+  loginWithExternalIdentity,
   loginWithEmail,
   logoutAllSessions,
   logoutSession,
   registerWithEmail,
   rotateRefreshToken,
 } from '../services/auth.service.js';
+import { verifyGoogleIdToken } from '../services/google-identity.service.js';
 import {
+  googleLoginSchema,
   loginSchema,
   logoutSchema,
   parseBody,
@@ -30,6 +33,13 @@ authRouter.post('/register', credentialRateLimit, async (request, response) => {
 authRouter.post('/login', credentialRateLimit, async (request, response) => {
   const input = parseBody(loginSchema, request.body);
   const auth = await loginWithEmail(input.email, input.password, toDeviceInfo(input));
+  response.json({ status: 'success', data: auth });
+});
+
+authRouter.post('/google', credentialRateLimit, async (request, response) => {
+  const input = parseBody(googleLoginSchema, request.body);
+  const identity = await verifyGoogleIdToken(input.idToken);
+  const auth = await loginWithExternalIdentity(identity, toDeviceInfo(input));
   response.json({ status: 'success', data: auth });
 });
 
