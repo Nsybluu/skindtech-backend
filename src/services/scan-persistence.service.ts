@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { withTransaction } from '../db/transaction.js';
 import type { AiAnalyzeResponse, ScanResult } from '../domain/scan.js';
 import type { SkinProfile } from '../domain/skin-profile.js';
+import { buildCareRecommendation } from './recommendation.service.js';
 import { toScanResult } from './scan-result.service.js';
 
 export async function persistCompletedScan(
@@ -67,6 +68,14 @@ export async function persistCompletedScan(
         ],
       );
     }
+
+    await client.query(
+      `
+        INSERT INTO recommendations (scan_id, user_id, source, content, prompt_version)
+        VALUES ($1, $2, 'rules', $3, 'rules-v1')
+      `,
+      [scanId, userId, buildCareRecommendation(result)],
+    );
   });
 
   return result;

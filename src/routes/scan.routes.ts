@@ -14,6 +14,7 @@ import {
 } from '../services/ai.service.js';
 import { getSkinProfile } from '../services/profile.service.js';
 import { deleteScanHistory } from '../services/privacy.service.js';
+import { getCareRecommendation } from '../services/recommendation.service.js';
 import { getScan, listScans } from '../services/scan-history.service.js';
 import { persistCompletedScan } from '../services/scan-persistence.service.js';
 import {
@@ -63,6 +64,15 @@ scanRouter.get('/:id', async (request, response) => {
   response.json({
     status: 'success',
     data: { scan: await getScan(auth.userId, scanId) },
+  });
+});
+
+scanRouter.get('/:id/recommendation', async (request, response) => {
+  const auth = getAuthContext(response);
+  const scanId = parseBody(scanIdSchema, request.params.id);
+  response.json({
+    status: 'success',
+    data: { recommendation: await getCareRecommendation(auth.userId, scanId) },
   });
 });
 

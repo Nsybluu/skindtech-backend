@@ -155,6 +155,16 @@ Deletion fails closed with `503 STORAGE_UNAVAILABLE` if private objects exist
 but R2 cannot be reached/configured, preventing database metadata from being
 silently discarded while files remain behind.
 
+## Care recommendations
+
+Every completed scan stores a deterministic `rules-v1` care recommendation.
+`GET /scans/:id/recommendation` returns it only to the scan owner. Content uses
+language-neutral semantic keys so the app can localize the existing morning,
+evening, basics, habits, and professional-help UI.
+
+Recommendations are conservative general-care guidance. They never name a
+prescription, specify a dose, or claim to diagnose or treat a condition.
+
 ## Source layout
 
 - `src/config` — validated environment configuration

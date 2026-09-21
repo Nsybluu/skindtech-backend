@@ -1,0 +1,71 @@
+import { pool } from '../db/pool.js';
+import type { CareRecommendation, CareRecommendationContent } from '../domain/recommendation.js';
+import type { ScanResult } from '../domain/scan.js';
+import { AppError } from '../errors/app-error.js';
+
+export function buildCareRecommendation(result: ScanResult): CareRecommendationContent {
+  const hasVisibleAcne = result.amount !== 'none';
+  const hasNodules = result.detectedTypes.some(
+    (detected) => detected.type === 'nodule' && detected.count > 0,
+  );
+  const professionalReasons: CareRecommendationContent['professionalHelp']['reasons'] = [];
+  if (result.severity === 'severe') professionalReasons.push('severe_pattern');
+  if (hasNodules) professionalReasons.push('nodules_detected');
+  professionalReasons.push('painful_worsening_or_persistent');
+
+  return {
+    version: 'rules-v1',
+    basedOn: { amount: result.amount, severity: result.severity },
+    morningSteps: [
+      'gentle_cleanser',
+      'lightweight_moisturizer',
+      'broad_spectrum_sunscreen',
+    ],
+    eveningSteps: [
+      'gentle_cleanser',
+      ...(hasVisibleAcne ? (['optional_acne_care_product'] as const) : []),
+      'lightweight_moisturizer',
+    ],
+    basics: ['gentle_cleanser', 'lightweight_moisturizer', 'non_comedogenic_spf'],
+    habits: ['avoid_picking', 'avoid_harsh_scrubs', 'clean_pillowcases_and_phone'],
+    professionalHelp: {
+      recommended: result.severity === 'severe' || hasNodules,
+      reasons: professionalReasons,
+    },
+    disclaimer: 'general_care_not_diagnosis',
+  };
+}
+
+type RecommendationRow = {
+  id: string;
+  scan_id: string;
+  source: 'rules';
+  content: CareRecommendationContent;
+  created_at: Date;
+};
+
+export async function getCareRecommendation(
+  userId: string,
+  scanId: string,
+): Promise<CareRecommendation> {
+  const result = await pool.query<RecommendationRow>(
+    `
+      SELECT r.id, r.scan_id, r.source, r.content, r.created_at
+      FROM recommendations r
+      JOIN scans s ON s.id = r.scan_id
+      WHERE r.scan_id = $1 AND r.user_id = $2 AND s.user_id = $2
+      ORDER BY r.created_at DESC, r.id DESC
+      LIMIT 1
+    `,
+    [scanId, userId],
+  );
+  const row = result.rows[0];
+  if (!row) throw new AppError(404, 'RECOMMENDATION_NOT_FOUND');
+  return {
+    id: row.id,
+    scanId: row.scan_id,
+    source: row.source,
+    content: row.content,
+    createdAt: row.created_at.toISOString(),
+  };
+}

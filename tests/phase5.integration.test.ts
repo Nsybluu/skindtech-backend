@@ -80,6 +80,10 @@ describe('Phase 5 scan persistence integration', { skip: !runIntegrationTests },
     assert.equal(persisted.rows[0]?.model_version, 'integration-model');
     assert.equal(persisted.rows[0]?.detection_count, '1');
     assert.deepEqual(persisted.rows[0]?.skin_profile_snapshot, profile);
+    assert.equal(
+      (await pool.query('SELECT 1 FROM recommendations WHERE scan_id = $1', [result.id])).rowCount,
+      1,
+    );
 
     const uploaded: Array<{ key: string; body: Buffer; contentType: string }> = [];
     const storage: TrainingImageStorage = {

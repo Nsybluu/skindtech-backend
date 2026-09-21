@@ -12,6 +12,7 @@ import {
 } from '../src/services/auth.service.js';
 import { recordAiTrainingConsent } from '../src/services/consent.service.js';
 import { deleteAccount, deleteScanHistory } from '../src/services/privacy.service.js';
+import { getCareRecommendation } from '../src/services/recommendation.service.js';
 import { getScan, listScans } from '../src/services/scan-history.service.js';
 import { persistCompletedScan } from '../src/services/scan-persistence.service.js';
 import {
@@ -85,9 +86,14 @@ describe('Phase 6 history and privacy integration', { skip: !runIntegrationTests
     );
 
     assert.equal((await getScan(owner.user.id, ids[0]!)).id, ids[0]);
+    assert.equal((await getCareRecommendation(owner.user.id, ids[0]!)).scanId, ids[0]);
     await assert.rejects(
       getScan(other.user.id, ids[0]!),
       (error: unknown) => error instanceof AppError && error.code === 'SCAN_NOT_FOUND',
+    );
+    await assert.rejects(
+      getCareRecommendation(other.user.id, ids[0]!),
+      (error: unknown) => error instanceof AppError && error.code === 'RECOMMENDATION_NOT_FOUND',
     );
   });
 
