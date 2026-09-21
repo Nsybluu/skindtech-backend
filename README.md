@@ -97,6 +97,13 @@ npm run test:integration:strict
 
 - `POST /scans` with one multipart field named `image`
 
+The endpoint accepts JPEG/PNG files based on their magic bytes, not the
+client-declared MIME type. It is limited to 20 requests per authenticated user
+per 10 minutes and returns `Retry-After` with `429 TOO_MANY_REQUESTS`.
+Rejected images return `422 AI_REJECTED_IMAGE` with an optional
+`error.details.reason`; AI outages return `503 AI_UNAVAILABLE`, and timeouts
+return `504 AI_TIMEOUT`.
+
 The backend currently returns scan results to the app but does not persist
 photos or history. The amount/severity labels are display-only count bands
 (1–5 mild, 6–15 moderate, 16+ high/severe), not a clinical grading system.

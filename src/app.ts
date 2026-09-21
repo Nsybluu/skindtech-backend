@@ -18,6 +18,10 @@ export function createApp() {
   app.use('/auth', authRouter);
   app.use('/scans', scanRouter);
 
+  app.use((_request, response) => {
+    response.status(404).json({ status: 'failed', error: { code: 'NOT_FOUND' } });
+  });
+
   app.use(errorHandler);
   return app;
 }
