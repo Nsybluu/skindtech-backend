@@ -110,6 +110,18 @@ uses a display heuristic that weights inflammatory lesions more heavily.
 Neither value is a diagnosis or a validated clinical grading system; the
 weights require clinical-advisor sign-off.
 
+## Skin profile and training consent
+
+All routes below require an access token:
+
+- `GET /profile/skin` returns `{ data: { profile: SkinProfile | null } }`.
+- `PUT /profile/skin` validates and upserts the app's `SkinProfile` shape.
+- `GET /consents/ai-training` returns the latest `{ data: { granted } }` decision.
+- `PUT /consents/ai-training` appends a new policy-v1 consent decision.
+
+Consent history is append-only. A missing consent returns `granted: false`; it
+does not authorize image storage.
+
 ## Source layout
 
 - `src/config` — validated environment configuration

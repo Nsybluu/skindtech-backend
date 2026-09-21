@@ -4,7 +4,9 @@ import express from 'express';
 import { env } from './config/env.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { authRouter } from './routes/auth.routes.js';
+import { consentRouter } from './routes/consent.routes.js';
 import { healthRouter } from './routes/health.routes.js';
+import { profileRouter } from './routes/profile.routes.js';
 import { scanRouter } from './routes/scan.routes.js';
 
 export function createApp() {
@@ -16,6 +18,8 @@ export function createApp() {
 
   app.use('/health', healthRouter);
   app.use('/auth', authRouter);
+  app.use('/profile', profileRouter);
+  app.use('/consents', consentRouter);
   app.use('/scans', scanRouter);
 
   app.use((_request, response) => {
