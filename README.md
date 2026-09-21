@@ -39,6 +39,10 @@ On a new empty database, the same file builds the complete schema from scratch.
 - `GET /health/db` — PostgreSQL connection
 - `GET /health/ai` — FastAPI/YOLO connection
 
+Set `AI_SERVICE_TOKEN` to the same strong random value as the AI service's
+`AI_INTERNAL_TOKEN`. The backend sends it on health and inference requests;
+never expose either value to the mobile app or commit it.
+
 ## Authentication
 
 Email/password authentication uses short-lived JWT access tokens and rotating,

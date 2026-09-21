@@ -93,6 +93,7 @@ export const env = Object.freeze({
   jwtAudience: process.env.JWT_AUDIENCE?.trim() || 'skindtech-app',
   googleOauthClientIds: readStringList('GOOGLE_OAUTH_CLIENT_IDS'),
   aiServiceUrl: process.env.AI_SERVICE_URL?.trim() || 'http://localhost:8000',
+  aiServiceToken: process.env.AI_SERVICE_TOKEN?.trim() || null,
   aiTimeoutMs: readInteger('AI_TIMEOUT_MS', 30_000),
   maxUploadBytes: readInteger('MAX_UPLOAD_BYTES', 10 * 1024 * 1024),
   clientOrigins: readOrigins(),

@@ -1,6 +1,10 @@
 import { env } from '../config/env.js';
 import type { AiAnalyzeResponse } from '../domain/scan.js';
 
+function aiRequestHeaders(): Record<string, string> {
+  return env.aiServiceToken ? { Authorization: `Bearer ${env.aiServiceToken}` } : {};
+}
+
 export class AiRejectedImageError extends Error {
   constructor(
     readonly statusCode: number,
@@ -13,6 +17,7 @@ export class AiRejectedImageError extends Error {
 
 export async function getAiHealth(): Promise<{ ok: boolean; payload: unknown }> {
   const response = await fetch(`${env.aiServiceUrl}/health`, {
+    headers: aiRequestHeaders(),
     signal: AbortSignal.timeout(env.aiTimeoutMs),
   });
 
@@ -32,6 +37,7 @@ export async function analyzeImage(
 
   const response = await fetch(`${env.aiServiceUrl}/v1/analyze`, {
     method: 'POST',
+    headers: aiRequestHeaders(),
     body: form,
     signal: AbortSignal.timeout(env.aiTimeoutMs),
   });
