@@ -14,6 +14,7 @@ export function createApp() {
   const app = express();
 
   app.disable('x-powered-by');
+  app.set('trust proxy', env.trustProxyHops === 0 ? false : env.trustProxyHops);
   app.use(cors({ origin: env.clientOrigins }));
   app.use(express.json({ limit: '1mb' }));
 

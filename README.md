@@ -35,9 +35,14 @@ On a new empty database, the same file builds the complete schema from scratch.
 
 ## Health endpoints
 
-- `GET /health` — backend process
-- `GET /health/db` — PostgreSQL connection
-- `GET /health/ai` — FastAPI/YOLO connection
+- `GET /health` — minimal public backend status
+- `GET /health/db` — minimal public PostgreSQL status
+- `GET /health/ai` — minimal public FastAPI/YOLO status
+
+Set `HEALTH_DETAILS_TOKEN` and send it only from private operator tooling in the
+`X-Health-Details-Token` header to include database latency/version or AI model
+details. Configure `TRUST_PROXY_HOPS` to the exact reverse-proxy count in
+production; keep it at `0` when the Backend is directly reachable.
 
 Set `AI_SERVICE_TOKEN` to the same strong random value as the AI service's
 `AI_INTERNAL_TOKEN`. The backend sends it on health and inference requests;
@@ -50,6 +55,8 @@ opaque refresh tokens. Refresh-token hashes and revocation state are stored in
 PostgreSQL; plaintext refresh tokens are returned only to the mobile client.
 Short grace windows make a lost refresh response or a parallel refresh retryable
 without weakening immediate family-wide revocation on logout or detected reuse.
+Sessions expired for more than 30 days are removed at startup and periodically;
+`SESSION_PURGE_INTERVAL_MS` controls that maintenance interval.
 
 - `POST /auth/register`
 - `POST /auth/login`
