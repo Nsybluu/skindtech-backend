@@ -158,6 +158,28 @@ photo unless the separate training-consent conditions below are satisfied.
 that weights inflammatory lesions more heavily. Neither value is a diagnosis or
 a validated clinical grading system; the weights require clinical-advisor sign-off.
 
+## AI Chat
+
+All chat routes require an access token:
+
+- `GET/POST /chat/conversations`
+- `GET/POST /chat/conversations/:id/messages`
+- `DELETE /chat/conversations/:id`
+
+Conversations and messages are scoped to their owner and stored in PostgreSQL.
+The chat model receives at most five structured scan summaries, their latest
+recommendations, enum-only skin-profile fields, and eight recent messages. It
+does not receive face images, user IDs, email addresses, detection confidence,
+or free-form ingredients-to-avoid text.
+
+Messages are limited to 1,000 characters and 10 generated replies per user per
+10 minutes. Model output must match a strict JSON schema and pass a medical
+safety filter before the user/assistant pair is committed atomically. If Ollama
+is disabled, unavailable, times out, or returns unsafe output, no partial user
+message is stored. Chat responses always carry the
+`general_information_not_diagnosis` disclaimer and an urgency hint for UI
+presentation; they are not diagnosis or treatment.
+
 ## Skin profile and training consent
 
 All routes below require an access token:

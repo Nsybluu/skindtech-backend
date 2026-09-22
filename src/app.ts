@@ -5,6 +5,7 @@ import { env } from './config/env.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { accountRouter } from './routes/account.routes.js';
 import { authRouter } from './routes/auth.routes.js';
+import { chatRouter } from './routes/chat.routes.js';
 import { consentRouter } from './routes/consent.routes.js';
 import { healthRouter } from './routes/health.routes.js';
 import { profileRouter } from './routes/profile.routes.js';
@@ -20,6 +21,7 @@ export function createApp() {
 
   app.use('/health', healthRouter);
   app.use('/auth', authRouter);
+  app.use('/chat', chatRouter);
   app.use('/account', accountRouter);
   app.use('/profile', profileRouter);
   app.use('/consents', consentRouter);
