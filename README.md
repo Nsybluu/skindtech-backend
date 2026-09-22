@@ -64,6 +64,27 @@ Set `HEALTH_DETAILS_TOKEN` and send it only from private operator tooling in the
 details. Configure `TRUST_PROXY_HOPS` to the exact reverse-proxy count in
 production; keep it at `0` when the Backend is directly reachable.
 
+## Production container
+
+Build the Backend image without copying local environment files or signing
+secrets into it:
+
+```bash
+docker build -t skindtech-backend:local .
+```
+
+The production image runs as non-root UID/GID `10001`, includes a minimal
+`/health` container check, and contains compiled JavaScript only. Run migrations
+as a one-off command with `DATABASE_MIGRATION_URL` before starting the server:
+
+```bash
+docker run --rm --env-file /path/to/migration.env \
+  skindtech-backend:local node dist/db/migrate.js
+```
+
+The long-running Backend container must receive only `DATABASE_URL`, not the
+admin or migration connection strings.
+
 Set `AI_SERVICE_TOKEN` to the same strong random value as the AI service's
 `AI_INTERNAL_TOKEN`. The backend sends it on health and inference requests;
 never expose either value to the mobile app or commit it.
