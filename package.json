@@ -12,8 +12,10 @@
     "test": "node --import tsx --test tests/**/*.test.ts",
     "test:integration": "RUN_AUTH_INTEGRATION_TESTS=1 node --import tsx --test tests/**/*.test.ts",
     "test:integration:strict": "REFRESH_REUSE_GRACE_SECONDS=0 ACCESS_ROTATION_GRACE_SECONDS=0 RUN_AUTH_INTEGRATION_TESTS=1 node --import tsx --test tests/**/*.test.ts",
+    "db:provision:roles": "tsx src/db/provision-roles.ts",
     "db:migrate": "tsx src/db/migrate.ts",
-    "db:migrate:status": "tsx src/db/migrate.ts --status"
+    "db:migrate:status": "tsx src/db/migrate.ts --status",
+    "db:verify:runtime-role": "tsx src/db/verify-runtime-role.ts"
   },
   "keywords": [],
   "author": "",

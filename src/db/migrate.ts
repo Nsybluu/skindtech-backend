@@ -2,9 +2,10 @@ import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-import type { PoolClient } from 'pg';
+import 'dotenv/config';
+import { Pool, type PoolClient } from 'pg';
 
-import { closeDatabase, pool } from './pool.js';
+import { readRequiredPostgresUrl } from '../config/database-url.js';
 
 type Migration = {
   version: string;
@@ -163,7 +164,8 @@ async function ensureMigrationTable(client: PoolClient): Promise<void> {
       name text NOT NULL,
       checksum char(64) NOT NULL,
       applied_at timestamptz NOT NULL DEFAULT now()
-    )
+    );
+    REVOKE ALL PRIVILEGES ON TABLE schema_migrations FROM skindtech_app
   `);
 }
 
@@ -299,42 +301,51 @@ function printStatus(migrations: Migration[], appliedMigrations: Map<string, App
 
 async function main(): Promise<void> {
   const migrations = await loadMigrations();
-  const client = await pool.connect();
-  let locked = false;
+  const pool = new Pool({
+    connectionString: readRequiredPostgresUrl('DATABASE_MIGRATION_URL'),
+    max: 1,
+    application_name: 'skindtech-migrator',
+  });
 
   try {
-    await client.query('SELECT pg_advisory_lock($1)', [migrationLockId]);
-    locked = true;
-    await ensureMigrationTable(client);
+    const client = await pool.connect();
+    let locked = false;
 
-    const appliedMigrations = await readAppliedMigrations(client);
-    verifyAppliedMigrations(migrations, appliedMigrations);
+    try {
+      await client.query('SELECT pg_advisory_lock($1)', [migrationLockId]);
+      locked = true;
+      await ensureMigrationTable(client);
 
-    if (process.argv.includes('--status')) {
-      printStatus(migrations, appliedMigrations);
-      return;
+      const appliedMigrations = await readAppliedMigrations(client);
+      verifyAppliedMigrations(migrations, appliedMigrations);
+
+      if (process.argv.includes('--status')) {
+        printStatus(migrations, appliedMigrations);
+        return;
+      }
+
+      await baselineLegacySchema(client, migrations, appliedMigrations);
+
+      let appliedCount = 0;
+      for (const migration of migrations) {
+        if (appliedMigrations.has(migration.version)) continue;
+        await applyMigration(client, migration);
+        appliedMigrations.set(migration.version, {
+          version: migration.version,
+          name: migration.name,
+          checksum: migration.checksum,
+          applied_at: new Date(),
+        });
+        appliedCount += 1;
+      }
+
+      if (appliedCount === 0) console.log('Database is already up to date');
+    } finally {
+      if (locked) await client.query('SELECT pg_advisory_unlock($1)', [migrationLockId]);
+      client.release();
     }
-
-    await baselineLegacySchema(client, migrations, appliedMigrations);
-
-    let appliedCount = 0;
-    for (const migration of migrations) {
-      if (appliedMigrations.has(migration.version)) continue;
-      await applyMigration(client, migration);
-      appliedMigrations.set(migration.version, {
-        version: migration.version,
-        name: migration.name,
-        checksum: migration.checksum,
-        applied_at: new Date(),
-      });
-      appliedCount += 1;
-    }
-
-    if (appliedCount === 0) console.log('Database is already up to date');
   } finally {
-    if (locked) await client.query('SELECT pg_advisory_unlock($1)', [migrationLockId]);
-    client.release();
-    await closeDatabase();
+    await pool.end();
   }
 }
 

@@ -8,9 +8,29 @@ cp .env.example .env
 npm run dev
 ```
 
-Set `DATABASE_URL` in `.env` before starting the server. Local environment files are ignored by Git.
+Set the least-privilege `DATABASE_URL` in `.env` before starting the server. Local
+environment files are ignored by Git.
 
 ## Database migrations
+
+Provision the two application roles once using the database bootstrap/admin account:
+
+```bash
+npm run db:provision:roles
+```
+
+This command reads `DATABASE_ADMIN_URL`, `SKINDTECH_MIGRATOR_PASSWORD`, and
+`SKINDTECH_APP_PASSWORD` from the environment. It never prints passwords. Remove
+the admin URL from the runtime environment afterwards. Use distinct, randomly
+generated passwords for `skindtech_migrator` and `skindtech_app`.
+
+The running server reads only `DATABASE_URL` and must connect as `skindtech_app`.
+Migration commands read only `DATABASE_MIGRATION_URL` and connect as
+`skindtech_migrator`. Confirm the runtime role cannot perform DDL:
+
+```bash
+npm run db:verify:runtime-role
+```
 
 Apply pending migrations before starting a new backend version:
 

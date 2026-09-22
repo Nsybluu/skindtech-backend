@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 
 import 'dotenv/config';
 
+import { readRequiredPostgresUrl } from './database-url.js';
+
 function readInteger(name: string, fallback: number, minimum = 1): number {
   const rawValue = process.env[name]?.trim();
   if (!rawValue) return fallback;
@@ -10,25 +12,6 @@ function readInteger(name: string, fallback: number, minimum = 1): number {
   const value = Number(rawValue);
   if (!Number.isInteger(value) || value < minimum) {
     throw new Error(`${name} must be an integer greater than or equal to ${minimum}`);
-  }
-  return value;
-}
-
-function readDatabaseUrl(): string {
-  const value = process.env.DATABASE_URL?.trim();
-  if (!value) {
-    throw new Error('DATABASE_URL is required');
-  }
-
-  let parsed: URL;
-  try {
-    parsed = new URL(value);
-  } catch {
-    throw new Error('DATABASE_URL must be a valid PostgreSQL connection URL');
-  }
-
-  if (parsed.protocol !== 'postgresql:' && parsed.protocol !== 'postgres:') {
-    throw new Error('DATABASE_URL must use the postgresql:// or postgres:// protocol');
   }
   return value;
 }
@@ -127,7 +110,7 @@ const nodeEnv = process.env.NODE_ENV?.trim() || 'development';
 export const env = Object.freeze({
   nodeEnv,
   port: readInteger('PORT', 3000),
-  databaseUrl: readDatabaseUrl(),
+  databaseUrl: readRequiredPostgresUrl('DATABASE_URL'),
   databasePoolMax: readInteger('DATABASE_POOL_MAX', 10),
   databaseIdleTimeoutMs: readInteger('DATABASE_IDLE_TIMEOUT_MS', 30_000),
   databaseConnectionTimeoutMs: readInteger('DATABASE_CONNECTION_TIMEOUT_MS', 5_000),
