@@ -104,11 +104,11 @@ Rejected images return `422 AI_REJECTED_IMAGE` with an optional
 `error.details.reason`; AI outages return `503 AI_UNAVAILABLE`, and timeouts
 return `504 AI_TIMEOUT`.
 
-The backend currently returns scan results to the app but does not persist
-photos or history. `amount` is a display-only count band, while `severity`
-uses a display heuristic that weights inflammatory lesions more heavily.
-Neither value is a diagnosis or a validated clinical grading system; the
-weights require clinical-advisor sign-off.
+The backend persists scan results and detections, but never stores the submitted
+photo unless the separate training-consent conditions below are satisfied.
+`amount` is a display-only count band, while `severity` uses a display heuristic
+that weights inflammatory lesions more heavily. Neither value is a diagnosis or
+a validated clinical grading system; the weights require clinical-advisor sign-off.
 
 ## Skin profile and training consent
 
@@ -164,6 +164,19 @@ evening, basics, habits, and professional-help UI.
 
 Recommendations are conservative general-care guidance. They never name a
 prescription, specify a dose, or claim to diagnose or treat a condition.
+
+Optional Ollama personalization can add a short bilingual summary and tips while
+leaving every rules-v1 care step and professional-help decision unchanged. Set
+`LLM_PROVIDER=ollama`, `OLLAMA_BASE_URL`, and `OLLAMA_RECOMMENDATION_MODEL`
+(default `qwen3:14b`) to enable it. The request contains structured scan counts
+and profile enums only: no image, user ID, email, confidence values, or free-form
+ingredients text. Output must match a strict JSON schema and pass a safety text
+filter. Generation runs after the rules result is stored and never blocks scan
+completion; failures keep the deterministic recommendation active.
+
+Do not expose Ollama port 11434 publicly. When Backend and Ollama run on separate
+machines, connect them through an authenticated private network and restrict the
+Ollama listener/firewall to the Backend host.
 
 ## Source layout
 

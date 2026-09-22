@@ -1,7 +1,9 @@
 import { pool } from '../db/pool.js';
 import type { CareRecommendation, CareRecommendationContent } from '../domain/recommendation.js';
 import type { ScanResult } from '../domain/scan.js';
+import type { SkinProfile } from '../domain/skin-profile.js';
 import { AppError } from '../errors/app-error.js';
+import { generateRecommendationPersonalization } from './llm-recommendation.service.js';
 
 export function buildCareRecommendation(result: ScanResult): CareRecommendationContent {
   const hasVisibleAcne = result.amount !== 'none';
@@ -39,10 +41,61 @@ export function buildCareRecommendation(result: ScanResult): CareRecommendationC
 type RecommendationRow = {
   id: string;
   scan_id: string;
-  source: 'rules';
+  source: 'rules' | 'llm';
   content: CareRecommendationContent;
   created_at: Date;
 };
+
+export async function enhanceCareRecommendation(
+  userId: string,
+  scanId: string,
+  scan: ScanResult,
+  profile: SkinProfile | null,
+  rules: CareRecommendationContent,
+): Promise<boolean> {
+  const generated = await generateRecommendationPersonalization({
+    scan,
+    profile: profile
+      ? {
+          skinType: profile.skinType,
+          sensitivity: profile.sensitivity,
+          concerns: profile.concerns,
+        }
+      : null,
+    rules,
+  });
+  if (!generated) return false;
+
+  try {
+    await pool.query(
+      `
+        INSERT INTO recommendations (
+          scan_id, user_id, source, content, llm_provider, model_name, prompt_version
+        )
+        VALUES ($1, $2, 'llm', $3, $4, $5, $6)
+      `,
+      [
+        scanId,
+        userId,
+        {
+          ...rules,
+          version: 'rules-v1+llm-v1',
+          personalization: generated.personalization,
+        } satisfies CareRecommendationContent,
+        generated.provider,
+        generated.model,
+        generated.promptVersion,
+      ],
+    );
+    return true;
+  } catch (error) {
+    console.warn(
+      'Could not persist LLM recommendation; retaining deterministic rules:',
+      error instanceof Error ? error.message : 'unknown error',
+    );
+    return false;
+  }
+}
 
 export async function getCareRecommendation(
   userId: string,

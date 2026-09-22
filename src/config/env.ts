@@ -47,6 +47,31 @@ function readStringList(name: string): string[] {
     .filter(Boolean);
 }
 
+function readLlmProvider(): 'off' | 'ollama' {
+  const value = process.env.LLM_PROVIDER?.trim().toLowerCase() || 'off';
+  if (value !== 'off' && value !== 'ollama') {
+    throw new Error('LLM_PROVIDER must be off or ollama');
+  }
+  return value;
+}
+
+function readHttpUrl(name: string, fallback: string): string {
+  const value = process.env[name]?.trim() || fallback;
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error(`${name} must be a valid URL`);
+  }
+  if (!['http:', 'https:'].includes(parsed.protocol)) {
+    throw new Error(`${name} must use http:// or https://`);
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error(`${name} must not contain credentials`);
+  }
+  return parsed.toString().replace(/\/$/, '');
+}
+
 function readR2Config(): {
   accountId: string;
   accessKeyId: string;
@@ -117,6 +142,12 @@ export const env = Object.freeze({
   aiServiceUrl: process.env.AI_SERVICE_URL?.trim() || 'http://localhost:8000',
   aiServiceToken: process.env.AI_SERVICE_TOKEN?.trim() || null,
   aiTimeoutMs: readInteger('AI_TIMEOUT_MS', 30_000),
+  llmProvider: readLlmProvider(),
+  ollamaBaseUrl: readHttpUrl('OLLAMA_BASE_URL', 'http://127.0.0.1:11434'),
+  ollamaRecommendationModel:
+    process.env.OLLAMA_RECOMMENDATION_MODEL?.trim() || 'qwen3:14b',
+  ollamaContextLength: readInteger('OLLAMA_CONTEXT_LENGTH', 4_096),
+  llmTimeoutMs: readInteger('LLM_TIMEOUT_MS', 20_000),
   maxUploadBytes: readInteger('MAX_UPLOAD_BYTES', 10 * 1024 * 1024),
   r2: readR2Config(),
   clientOrigins: readOrigins(),

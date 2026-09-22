@@ -8,8 +8,18 @@ export type CareStep =
 
 export type CareBasic = 'gentle_cleanser' | 'lightweight_moisturizer' | 'non_comedogenic_spf';
 
+export type LocalizedRecommendationText = {
+  en: string;
+  th: string;
+};
+
+export type RecommendationPersonalization = {
+  summary: LocalizedRecommendationText;
+  tips: LocalizedRecommendationText[];
+};
+
 export type CareRecommendationContent = {
-  version: 'rules-v1';
+  version: 'rules-v1' | 'rules-v1+llm-v1';
   basedOn: { amount: AcneAmount; severity: Severity };
   morningSteps: CareStep[];
   eveningSteps: CareStep[];
@@ -20,12 +30,13 @@ export type CareRecommendationContent = {
     reasons: Array<'severe_pattern' | 'nodules_detected' | 'painful_worsening_or_persistent'>;
   };
   disclaimer: 'general_care_not_diagnosis';
+  personalization?: RecommendationPersonalization;
 };
 
 export type CareRecommendation = {
   id: string;
   scanId: string;
-  source: 'rules';
+  source: 'rules' | 'llm';
   content: CareRecommendationContent;
   createdAt: string;
 };

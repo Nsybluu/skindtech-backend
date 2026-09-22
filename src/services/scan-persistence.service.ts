@@ -3,7 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { withTransaction } from '../db/transaction.js';
 import type { AiAnalyzeResponse, ScanResult } from '../domain/scan.js';
 import type { SkinProfile } from '../domain/skin-profile.js';
-import { buildCareRecommendation } from './recommendation.service.js';
+import {
+  buildCareRecommendation,
+  enhanceCareRecommendation,
+} from './recommendation.service.js';
 import { toScanResult } from './scan-result.service.js';
 
 export async function persistCompletedScan(
@@ -21,6 +24,7 @@ export async function persistCompletedScan(
     })),
   };
   const result = toScanResult(persistedAnalysis, { id: scanId, scannedAt: completedAt });
+  const rulesRecommendation = buildCareRecommendation(result);
 
   await withTransaction(async (client) => {
     await client.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [userId]);
@@ -74,7 +78,22 @@ export async function persistCompletedScan(
         INSERT INTO recommendations (scan_id, user_id, source, content, prompt_version)
         VALUES ($1, $2, 'rules', $3, 'rules-v1')
       `,
-      [scanId, userId, buildCareRecommendation(result)],
+      [scanId, userId, rulesRecommendation],
+    );
+  });
+
+  // Never make scan completion depend on a workstation-hosted LLM. The rules
+  // result is already durable; a validated personalization is appended later.
+  void enhanceCareRecommendation(
+    userId,
+    scanId,
+    result,
+    skinProfileSnapshot,
+    rulesRecommendation,
+  ).catch((error: unknown) => {
+    console.warn(
+      'Unexpected LLM enhancement failure; retaining deterministic rules:',
+      error instanceof Error ? error.message : 'unknown error',
     );
   });
 
