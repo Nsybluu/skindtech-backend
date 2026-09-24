@@ -13,7 +13,7 @@ import {
   analyzeImage,
 } from '../services/ai.service.js';
 import { getSkinProfile } from '../services/profile.service.js';
-import { deleteScanHistory } from '../services/privacy.service.js';
+import { deleteScanHistory, deleteSelectedScans } from '../services/privacy.service.js';
 import { getCareRecommendation } from '../services/recommendation.service.js';
 import { getScan, listScans } from '../services/scan-history.service.js';
 import { persistCompletedScan } from '../services/scan-persistence.service.js';
@@ -22,7 +22,11 @@ import {
   TrainingImageStorageUnavailableError,
 } from '../services/training-image.service.js';
 import { parseBody } from '../validation/auth.schemas.js';
-import { scanIdSchema, scanListQuerySchema } from '../validation/privacy.schemas.js';
+import {
+  scanIdSchema,
+  scanListQuerySchema,
+  scanSelectionSchema,
+} from '../validation/privacy.schemas.js';
 import { skinProfileSchema } from '../validation/profile.schemas.js';
 
 export const scanRouter = Router();
@@ -56,6 +60,21 @@ scanRouter.get('/', async (request, response) => {
   const auth = getAuthContext(response);
   const query = parseBody(scanListQuerySchema, request.query);
   response.json({ status: 'success', data: await listScans(auth.userId, query) });
+});
+
+// Declared before every `/:id` route so that "selection" is never read as a scan id.
+scanRouter.delete('/selection', async (request, response) => {
+  const auth = getAuthContext(response);
+  const { ids } = parseBody(scanSelectionSchema, request.body);
+  try {
+    await deleteSelectedScans(auth.userId, ids);
+  } catch (error) {
+    if (error instanceof TrainingImageStorageUnavailableError) {
+      throw new AppError(503, 'STORAGE_UNAVAILABLE');
+    }
+    throw error;
+  }
+  response.status(204).end();
 });
 
 scanRouter.get('/:id', async (request, response) => {

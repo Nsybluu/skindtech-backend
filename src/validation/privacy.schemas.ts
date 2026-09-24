@@ -9,6 +9,26 @@ export const scanListQuerySchema = z
 
 export const scanIdSchema = z.string().uuid();
 
+/** Most scans one "delete selected" request may name. Larger cleanups use `DELETE /scans`. */
+export const MAX_SCAN_SELECTION = 50;
+
+/**
+ * Body of `DELETE /scans/selection`: 1-50 distinct scan ids. The owner always comes from the
+ * access token, never from the body, and unknown fields are rejected.
+ */
+export const scanSelectionSchema = z
+  .object({
+    ids: z
+      .array(z.string().uuid())
+      .min(1)
+      .max(MAX_SCAN_SELECTION)
+      // UUIDs compare case-insensitively, so "A…" and "a…" are the same scan.
+      .refine((ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length, {
+        message: 'duplicate_ids',
+      }),
+  })
+  .strict();
+
 export const deleteAccountSchema = z
   .object({
     password: z.string().min(8).max(128).optional(),
