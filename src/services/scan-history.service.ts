@@ -6,6 +6,7 @@ import type {
   ScanResult,
   Severity,
 } from '../domain/scan.js';
+import type { SkinProfile } from '../domain/skin-profile.js';
 import { AppError } from '../errors/app-error.js';
 
 type ScanRow = {
@@ -13,6 +14,7 @@ type ScanRow = {
   amount_level: AcneAmount;
   severity: Severity;
   model_version: string;
+  skin_profile_snapshot: SkinProfile | null;
   image_width: number | null;
   image_height: number | null;
   completed_at: Date | null;
@@ -94,6 +96,7 @@ function toHistoryResult(scan: ScanRow, detections: DetectionRow[]): ScanResult 
     id: scan.id,
     scannedAt: (scan.completed_at ?? scan.created_at).toISOString(),
     modelVersion: scan.model_version,
+    skinProfileSnapshot: scan.skin_profile_snapshot,
     ...(scan.image_width && scan.image_height
       ? { image: { width: scan.image_width, height: scan.image_height } }
       : {}),
@@ -120,7 +123,8 @@ export async function listScans(
   const cursor = options.cursor ? decodeCursor(options.cursor) : null;
   const result = await pool.query<ScanRow>(
     `
-      SELECT id, amount_level, severity, model_version, image_width, image_height,
+      SELECT id, amount_level, severity, model_version, skin_profile_snapshot,
+             image_width, image_height,
              completed_at, created_at
       FROM scans
       WHERE user_id = $1
@@ -143,7 +147,8 @@ export async function listScans(
 export async function getScan(userId: string, scanId: string): Promise<ScanResult> {
   const result = await pool.query<ScanRow>(
     `
-      SELECT id, amount_level, severity, model_version, image_width, image_height,
+      SELECT id, amount_level, severity, model_version, skin_profile_snapshot,
+             image_width, image_height,
              completed_at, created_at
       FROM scans
       WHERE id = $1 AND user_id = $2 AND status = 'completed'

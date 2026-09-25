@@ -9,6 +9,7 @@ function scan(overrides: Partial<ScanResult> = {}): ScanResult {
     id: 'scan-id',
     scannedAt: new Date(0).toISOString(),
     modelVersion: 'test',
+    skinProfileSnapshot: null,
     amount: 'none',
     severity: 'none',
     detectedTypes: [],

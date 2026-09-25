@@ -56,15 +56,29 @@ describe('Phase 6 history and privacy integration', { skip: !runIntegrationTests
     const other = await registerWithEmail(`${emailPrefix}-other@example.test`, password, {
       platform: 'ios',
     });
+    const profileSnapshot = {
+      skinType: 'combination' as const,
+      sensitivity: 'sensitive' as const,
+      concerns: ['acne', 'redness'] as const,
+      ingredientsToAvoid: 'fragrance',
+    };
     const ids: string[] = [];
     for (let index = 0; index < 3; index += 1) {
-      ids.push((await persistCompletedScan(owner.user.id, analysis(index), null)).id);
+      ids.push(
+        (
+          await persistCompletedScan(owner.user.id, analysis(index), {
+            ...profileSnapshot,
+            concerns: [...profileSnapshot.concerns],
+          })
+        ).id,
+      );
     }
 
     const firstPage = await listScans(owner.user.id, { limit: 2 });
     assert.equal(firstPage.scans.length, 2);
     assert.ok(firstPage.nextCursor);
     assert.equal(firstPage.scans[0]?.detectionAreas.length, 1);
+    assert.deepEqual(firstPage.scans[0]?.skinProfileSnapshot, profileSnapshot);
 
     const secondPage = await listScans(owner.user.id, {
       limit: 2,
@@ -85,7 +99,9 @@ describe('Phase 6 history and privacy integration', { skip: !runIntegrationTests
       new Set(['640x480', '641x481', '642x482']),
     );
 
-    assert.equal((await getScan(owner.user.id, ids[0]!)).id, ids[0]);
+    const detail = await getScan(owner.user.id, ids[0]!);
+    assert.equal(detail.id, ids[0]);
+    assert.deepEqual(detail.skinProfileSnapshot, profileSnapshot);
     assert.equal((await getCareRecommendation(owner.user.id, ids[0]!)).scanId, ids[0]);
     await assert.rejects(
       getScan(other.user.id, ids[0]!),

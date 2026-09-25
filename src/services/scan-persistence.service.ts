@@ -23,7 +23,11 @@ export async function persistCompletedScan(
       id: randomUUID(),
     })),
   };
-  const result = toScanResult(persistedAnalysis, { id: scanId, scannedAt: completedAt });
+  const result = toScanResult(
+    persistedAnalysis,
+    { id: scanId, scannedAt: completedAt },
+    skinProfileSnapshot,
+  );
   const rulesRecommendation = buildCareRecommendation(result);
 
   await withTransaction(async (client) => {

@@ -6,10 +6,12 @@ import type {
   AiAnalyzeResponse,
   ScanResult,
 } from '../domain/scan.js';
+import type { SkinProfile } from '../domain/skin-profile.js';
 
 export function toScanResult(
   analysis: AiAnalyzeResponse,
   identity: { id: string; scannedAt: Date } = { id: randomUUID(), scannedAt: new Date() },
+  skinProfileSnapshot: SkinProfile | null = null,
 ): ScanResult {
   const detectedTypes = (Object.entries(analysis.counts) as [AcneLesionType, number][])
     .filter(([, count]) => count > 0)
@@ -29,6 +31,7 @@ export function toScanResult(
     id: identity.id,
     scannedAt: identity.scannedAt.toISOString(),
     modelVersion: analysis.modelVersion,
+    skinProfileSnapshot,
     image: analysis.image,
     amount: amountFromTotal(analysis.total),
     severity: severityFromCounts(analysis.counts),

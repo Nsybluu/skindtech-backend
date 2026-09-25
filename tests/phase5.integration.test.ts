@@ -59,6 +59,7 @@ describe('Phase 5 scan persistence integration', { skip: !runIntegrationTests },
       ...profile,
       concerns: [...profile.concerns],
     });
+    assert.deepEqual(result.skinProfileSnapshot, profile);
 
     const persisted = await pool.query<{
       status: string;

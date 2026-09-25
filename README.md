@@ -196,7 +196,9 @@ does not authorize image storage.
 
 Successful `POST /scans` requests persist the scan, its detections, model
 version, and a skin-profile snapshot in PostgreSQL. The returned scan `id` is
-the database UUID.
+the database UUID. Every returned scan object includes
+`skinProfileSnapshot: SkinProfile | null`, preserving the profile that was used
+for that scan even if the user edits their current profile later.
 
 Original photos are never stored unless the request includes
 `allowTrainingStorage=true` and the user's latest `ai-training` consent is
@@ -215,8 +217,10 @@ while keeping scan persistence operational.
 
 All routes are scoped to the authenticated user:
 
-- `GET /scans?limit=&cursor=` returns newest-first history and an opaque cursor.
-- `GET /scans/:id` returns one scan or `404 SCAN_NOT_FOUND`.
+- `GET /scans?limit=&cursor=` returns newest-first history, each scan's immutable
+  `skinProfileSnapshot`, and an opaque cursor.
+- `GET /scans/:id` returns one scan with its immutable
+  `skinProfileSnapshot`, or `404 SCAN_NOT_FOUND`.
 - `DELETE /scans` deletes history and its private R2 objects, then returns `204`.
 - `DELETE /account` returns `204` after cascading all user data. Password-based
   accounts send `{ "password": "..." }`; passwordless Google accounts send `{}`.
