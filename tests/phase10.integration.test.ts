@@ -93,7 +93,7 @@ describe('Phase 10 AI Chat integration', { skip: !runIntegrationTests }, () => {
           urgency: 'routine',
           provider: 'ollama',
           model: 'qwen3:14b',
-          promptVersion: 'chat-v1',
+          promptVersion: 'chat-v2',
         };
       },
     );
