@@ -17,3 +17,12 @@ export const refreshRateLimit = rateLimit({
   legacyHeaders: false,
   message: responseBody,
 });
+
+/** "Forgot password" and "reset": few tries per address and window, since a code is 6 digits. */
+export const passwordResetRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1_000,
+  limit: 8,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: responseBody,
+});

@@ -38,6 +38,20 @@ function readLlmProvider(): 'off' | 'ollama' {
   return value;
 }
 
+function readMailProvider(nodeEnv: string): 'off' | 'console' | 'resend' {
+  const value = process.env.MAIL_PROVIDER?.trim().toLowerCase() || 'off';
+  if (value !== 'off' && value !== 'console' && value !== 'resend') {
+    throw new Error('MAIL_PROVIDER must be off, console or resend');
+  }
+  if (value === 'console' && nodeEnv === 'production') {
+    throw new Error('MAIL_PROVIDER=console prints codes to the log and is not allowed in production');
+  }
+  if (value === 'resend' && (!process.env.RESEND_API_KEY?.trim() || !process.env.MAIL_FROM?.trim())) {
+    throw new Error('MAIL_PROVIDER=resend needs RESEND_API_KEY and MAIL_FROM');
+  }
+  return value;
+}
+
 function readHttpUrl(name: string, fallback: string): string {
   const value = process.env[name]?.trim() || fallback;
   let parsed: URL;
@@ -132,6 +146,9 @@ export const env = Object.freeze({
     process.env.OLLAMA_RECOMMENDATION_MODEL?.trim() || 'qwen3:14b',
   ollamaContextLength: readInteger('OLLAMA_CONTEXT_LENGTH', 4_096),
   llmTimeoutMs: readInteger('LLM_TIMEOUT_MS', 20_000),
+  mailProvider: readMailProvider(nodeEnv),
+  mailFrom: process.env.MAIL_FROM?.trim() || null,
+  resendApiKey: process.env.RESEND_API_KEY?.trim() || null,
   healthDetailsToken: process.env.HEALTH_DETAILS_TOKEN?.trim() || null,
   trustProxyHops: readInteger('TRUST_PROXY_HOPS', 0, 0),
   maxUploadBytes: readInteger('MAX_UPLOAD_BYTES', 10 * 1024 * 1024),
