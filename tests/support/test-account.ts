@@ -13,10 +13,10 @@ export function createTestAccount(
   );
 }
 
-/** An account from before Google-only sign-in: it has a password hash and no Google identity. */
-export async function createLegacyPasswordUser(email: string): Promise<string> {
+/** An account from before Google-only sign-in: it has no Google identity yet. */
+export async function createUserWithoutGoogle(email: string): Promise<string> {
   const result = await pool.query<{ id: string }>(
-    `INSERT INTO users (email, password_hash) VALUES ($1, 'unused-legacy-hash') RETURNING id`,
+    'INSERT INTO users (email) VALUES ($1) RETURNING id',
     [email],
   );
   return result.rows[0]!.id;

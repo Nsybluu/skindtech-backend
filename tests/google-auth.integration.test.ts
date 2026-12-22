@@ -5,7 +5,7 @@ import { closeDatabase, pool } from '../src/db/pool.js';
 import type { VerifiedExternalIdentity } from '../src/domain/external-identity.js';
 import { AppError } from '../src/errors/app-error.js';
 import { loginWithExternalIdentity } from '../src/services/auth.service.js';
-import { createLegacyPasswordUser } from './support/test-account.js';
+import { createUserWithoutGoogle } from './support/test-account.js';
 
 const runIntegrationTests = process.env.RUN_AUTH_INTEGRATION_TESTS === '1';
 const emailPrefix = `probe-google-${process.pid}-${Date.now()}`;
@@ -28,7 +28,7 @@ describe('Google account persistence integration', { skip: !runIntegrationTests 
     await closeDatabase();
   });
 
-  test('creates a passwordless account and reuses it by Google subject', async () => {
+  test('creates an account and reuses it by Google subject', async () => {
     const googleIdentity = identity();
     const first = await loginWithExternalIdentity(googleIdentity, device);
     const returning = await loginWithExternalIdentity(
@@ -38,11 +38,10 @@ describe('Google account persistence integration', { skip: !runIntegrationTests 
 
     assert.equal(returning.user.id, first.user.id);
     const stored = await pool.query<{
-      password_hash: string | null;
       account_count: string;
     }>(
       `
-        SELECT u.password_hash, count(a.id)::text AS account_count
+        SELECT count(a.id)::text AS account_count
         FROM users u
         JOIN auth_accounts a ON a.user_id = u.id
         WHERE u.id = $1
@@ -50,13 +49,12 @@ describe('Google account persistence integration', { skip: !runIntegrationTests 
       `,
       [first.user.id],
     );
-    assert.equal(stored.rows[0]?.password_hash, null);
     assert.equal(stored.rows[0]?.account_count, '1');
   });
 
   test('auto-links an authoritative Google email to the existing user', async () => {
     const email = `${emailPrefix}-link@gmail.com`;
-    const existingId = await createLegacyPasswordUser(email);
+    const existingId = await createUserWithoutGoogle(email);
     const google = await loginWithExternalIdentity(
       identity({
         subject: `${emailPrefix}-gmail-subject`,
@@ -71,7 +69,7 @@ describe('Google account persistence integration', { skip: !runIntegrationTests 
 
   test('requires explicit linking for a non-authoritative email collision', async () => {
     const email = `${emailPrefix}-collision@example.test`;
-    await createLegacyPasswordUser(email);
+    await createUserWithoutGoogle(email);
 
     await assert.rejects(
       loginWithExternalIdentity(

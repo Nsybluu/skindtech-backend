@@ -15,7 +15,7 @@ import {
   storeConsentedTrainingImage,
   type TrainingImageStorage,
 } from '../src/services/training-image.service.js';
-import { createLegacyPasswordUser, createTestAccount } from './support/test-account.js';
+import { createUserWithoutGoogle, createTestAccount } from './support/test-account.js';
 
 const runIntegrationTests = process.env.RUN_AUTH_INTEGRATION_TESTS === '1';
 const emailPrefix = `probe-phase6-${process.pid}-${Date.now()}`;
@@ -144,9 +144,9 @@ describe('Phase 6 history and privacy integration', { skip: !runIntegrationTests
     );
   });
 
-  test('account deletion needs no password, also for an account that still has an old one', async () => {
+  test('account deletion needs no password, also for an account without a Google identity', async () => {
     const google = await createTestAccount(`${emailPrefix}-google@example.test`);
-    const legacy = await createLegacyPasswordUser(`${emailPrefix}-legacy@example.test`);
+    const legacy = await createUserWithoutGoogle(`${emailPrefix}-legacy@example.test`);
 
     for (const userId of [google.user.id, legacy]) {
       await deleteAccount(userId);
