@@ -1,5 +1,5 @@
 import { env } from '../config/env.js';
-import type { AiAnalyzeResponse } from '../domain/scan.js';
+import { FACE_REGIONS, type AiAnalyzeResponse } from '../domain/scan.js';
 
 type AiErrorPayload = {
   error?: {
@@ -102,5 +102,13 @@ export async function analyzeImage(
     throw new AiUnavailableError(response.status);
   }
 
-  return (await response.json()) as AiAnalyzeResponse;
+  const analysis = (await response.json()) as AiAnalyzeResponse;
+  return {
+    ...analysis,
+    // The region is an extra: a name this version does not know must not make the scan fail.
+    detections: analysis.detections.map((detection) => ({
+      ...detection,
+      region: FACE_REGIONS.find((region) => region === detection.region) ?? null,
+    })),
+  };
 }

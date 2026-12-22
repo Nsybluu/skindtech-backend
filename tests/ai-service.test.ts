@@ -14,6 +14,18 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
+describe('AI face regions', () => {
+  it('keeps a known region and drops anything else, so an extra can never fail a scan', async () => {
+    const box = { x: 0.1, y: 0.1, width: 0.1, height: 0.1 };
+    globalThis.fetch = async () =>
+      new Response(
+        JSON.stringify({ detections: [{ box, region: 'nose' }, { box, region: 'left_ear' }, { box, region: null }, { box }] }),
+      );
+    const { detections } = await analyzeImage(Buffer.from([0xff, 0xd8, 0xff]), 'image/jpeg');
+    assert.deepEqual(detections.map((detection) => detection.region), ['nose', null, null, null]);
+  });
+});
+
 describe('AI error classification', () => {
   it('maps image errors to a rejected image with the structured reason', async () => {
     globalThis.fetch = async () =>

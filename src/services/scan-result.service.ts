@@ -40,6 +40,7 @@ export function toScanResult(
       id: detection.id,
       category: detection.category,
       box: detection.box,
+      ...(detection.region ? { region: detection.region } : {}),
     })),
   };
 }

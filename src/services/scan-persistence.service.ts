@@ -60,9 +60,9 @@ export async function persistCompletedScan(
       await client.query(
         `
           INSERT INTO scan_detections (
-            id, scan_id, acne_type, confidence, x, y, width, height
+            id, scan_id, acne_type, confidence, x, y, width, height, region
           )
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         `,
         [
           detection.id,
@@ -73,6 +73,7 @@ export async function persistCompletedScan(
           detection.box.y,
           detection.box.width,
           detection.box.height,
+          detection.region ?? null,
         ],
       );
     }

@@ -10,6 +10,7 @@ import {
   deleteWithdrawnTrainingImages,
   usersWithWithdrawnTrainingImages,
 } from '../src/services/privacy.service.js';
+import { getScan } from '../src/services/scan-history.service.js';
 import { persistCompletedScan } from '../src/services/scan-persistence.service.js';
 import {
   storeConsentedTrainingImage,
@@ -47,10 +48,19 @@ describe('Phase 5 scan persistence integration', { skip: !runIntegrationTests },
           category: 'inflammatory',
           confidence: 0.9,
           box: { x: 0.1, y: 0.2, width: 0.05, height: 0.06 },
+          region: 'left_cheek',
+        },
+        {
+          id: 'temporary-ai-id-2',
+          className: 'papule',
+          category: 'inflammatory',
+          confidence: 0.8,
+          box: { x: 0.9, y: 0.9, width: 0.05, height: 0.06 },
+          region: null,
         },
       ],
-      counts: { comedone: 0, nodule: 0, papule: 1, pustule: 0 },
-      total: 1,
+      counts: { comedone: 0, nodule: 0, papule: 2, pustule: 0 },
+      total: 2,
       inferenceMs: 5,
     };
     const profile = {
@@ -64,6 +74,13 @@ describe('Phase 5 scan persistence integration', { skip: !runIntegrationTests },
       concerns: [...profile.concerns],
     });
     assert.deepEqual(result.skinProfileSnapshot, profile);
+
+    // The same answer now and from history; an unknown region is left out, not sent as null.
+    for (const scan of [result, await getScan(userId, result.id)]) {
+      const regions = new Map(scan.detectionAreas.map((area) => [area.box.x, area]));
+      assert.equal(regions.get(0.1)?.region, 'left_cheek');
+      assert.ok(!('region' in regions.get(0.9)!));
+    }
 
     const persisted = await pool.query<{
       status: string;
@@ -83,7 +100,7 @@ describe('Phase 5 scan persistence integration', { skip: !runIntegrationTests },
     );
     assert.equal(persisted.rows[0]?.status, 'completed');
     assert.equal(persisted.rows[0]?.model_version, 'integration-model');
-    assert.equal(persisted.rows[0]?.detection_count, '1');
+    assert.equal(persisted.rows[0]?.detection_count, '2');
     assert.deepEqual(persisted.rows[0]?.skin_profile_snapshot, profile);
     assert.equal(
       (await pool.query('SELECT 1 FROM recommendations WHERE scan_id = $1', [result.id])).rowCount,

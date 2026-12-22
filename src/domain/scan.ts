@@ -5,6 +5,10 @@ export type AcneCategory = 'comedonal' | 'inflammatory';
 export type AcneAmount = 'none' | 'mild' | 'moderate' | 'high';
 export type Severity = 'none' | 'mild' | 'moderate' | 'severe';
 
+/** Part of the face, as told by the AI service. Left and right are the sides of the photo. */
+export const FACE_REGIONS = ['forehead', 'nose', 'left_cheek', 'right_cheek', 'mouth_chin'] as const;
+export type FaceRegion = (typeof FACE_REGIONS)[number];
+
 export type NormalizedBox = {
   x: number;
   y: number;
@@ -18,6 +22,8 @@ export type AiDetection = {
   category: AcneCategory;
   confidence: number;
   box: NormalizedBox;
+  /** Missing or null when the photo did not show a whole face. */
+  region?: FaceRegion | null;
 };
 
 export type AiAnalyzeResponse = {
@@ -47,5 +53,7 @@ export type ScanResult = {
     id: string;
     category: AcneCategory;
     box: NormalizedBox;
+    /** Left out when it is not known. */
+    region?: FaceRegion;
   }>;
 };

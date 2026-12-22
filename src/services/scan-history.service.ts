@@ -3,6 +3,7 @@ import type {
   AcneAmount,
   AcneCategory,
   AcneLesionType,
+  FaceRegion,
   ScanResult,
   Severity,
 } from '../domain/scan.js';
@@ -30,6 +31,7 @@ type DetectionRow = {
   y: number;
   width: number;
   height: number;
+  region: FaceRegion | null;
 };
 
 type Cursor = { createdAt: string; id: string };
@@ -67,7 +69,7 @@ async function loadDetections(scanIds: string[]): Promise<Map<string, DetectionR
   if (scanIds.length === 0) return new Map();
   const result = await pool.query<DetectionRow>(
     `
-      SELECT id, scan_id, acne_type, confidence, x, y, width, height
+      SELECT id, scan_id, acne_type, confidence, x, y, width, height, region
       FROM scan_detections
       WHERE scan_id = ANY($1::uuid[])
       ORDER BY created_at, id
@@ -112,6 +114,7 @@ function toHistoryResult(scan: ScanRow, detections: DetectionRow[]): ScanResult 
         width: detection.width,
         height: detection.height,
       },
+      ...(detection.region ? { region: detection.region } : {}),
     })),
   };
 }

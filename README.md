@@ -149,6 +149,10 @@ Rejected images return `422 AI_REJECTED_IMAGE` with an optional
 `error.details.reason`; AI outages return `503 AI_UNAVAILABLE`, and timeouts
 return `504 AI_TIMEOUT`.
 
+Each detection may carry the part of the face it is on (`scan_detections.region`, from the
+AI service). It is null for close-ups and older scans, and is left out of API answers then.
+An unknown region name from the AI service is ignored, so it never fails a scan.
+
 The backend persists scan results and detections, but never stores the submitted
 photo unless the separate training-consent conditions below are satisfied.
 `amount` is a display-only count band, while `severity` uses a display heuristic

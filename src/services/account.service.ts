@@ -42,7 +42,7 @@ export type AccountExport = {
     modelName: string | null;
     modelVersion: string | null;
     skinProfileSnapshot: unknown;
-    detections: Array<{ type: string; confidence: number; x: number; y: number; width: number; height: number }>;
+    detections: Array<{ type: string; confidence: number; x: number; y: number; width: number; height: number; region: string | null }>;
     recommendation: unknown;
   }>;
   chat: Array<{
@@ -59,7 +59,7 @@ export type AccountExport = {
 
 /**
  * Everything the account holds, as one JSON document the person can keep (their right to a copy).
- * It never contains the password hash, tokens, sessions, IP addresses or the storage keys of
+ * It never contains tokens, sessions, IP addresses or the storage keys of
  * training photos: it is the person's own data, not the system's secrets.
  */
 export async function exportAccountData(userId: string): Promise<AccountExport> {
@@ -133,9 +133,10 @@ export async function exportAccountData(userId: string): Promise<AccountExport> 
           y: number;
           width: number;
           height: number;
+          region: string | null;
         }>(
           `
-            SELECT scan_id, acne_type, confidence, x, y, width, height
+            SELECT scan_id, acne_type, confidence, x, y, width, height, region
             FROM scan_detections
             WHERE scan_id = ANY($1::uuid[])
             ORDER BY scan_id, created_at, id
@@ -171,7 +172,7 @@ export async function exportAccountData(userId: string): Promise<AccountExport> 
   const detectionsByScan = new Map<string, AccountExport['scans'][number]['detections']>();
   for (const row of detections.rows) {
     const list = detectionsByScan.get(row.scan_id) ?? [];
-    list.push({ type: row.acne_type, confidence: Number(row.confidence), x: row.x, y: row.y, width: row.width, height: row.height });
+    list.push({ type: row.acne_type, confidence: Number(row.confidence), x: row.x, y: row.y, width: row.width, height: row.height, region: row.region });
     detectionsByScan.set(row.scan_id, list);
   }
   const recommendationByScan = new Map(recommendations.rows.map((row) => [row.scan_id, row.content]));
