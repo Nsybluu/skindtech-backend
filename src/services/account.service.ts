@@ -1,8 +1,6 @@
 import { pool } from '../db/pool.js';
-import { withTransaction } from '../db/transaction.js';
 import type { AuthUser } from '../domain/auth.js';
 import { AppError } from '../errors/app-error.js';
-import { hashPassword, verifyPassword } from './password.service.js';
 
 export async function updateDisplayName(userId: string, displayName: string): Promise<AuthUser> {
   const result = await pool.query<{ id: string; email: string; display_name: string }>(
@@ -17,48 +15,6 @@ export async function updateDisplayName(userId: string, displayName: string): Pr
   const row = result.rows[0];
   if (!row) throw new AppError(401, 'UNAUTHORIZED');
   return { id: row.id, email: row.email, displayName: row.display_name };
-}
-
-/**
- * Changes the password of an account that has one, after checking the current one. Every OTHER
- * device is signed out (a stolen session must not survive a password change); the device that made
- * the change stays signed in. A Google-only account has no password to change.
- */
-export async function changePassword(
-  userId: string,
-  sessionId: string,
-  currentPassword: string,
-  newPassword: string,
-): Promise<void> {
-  const newHash = await hashPassword(newPassword);
-
-  await withTransaction(async (client) => {
-    const user = await client.query<{ password_hash: string | null }>(
-      'SELECT password_hash FROM users WHERE id = $1 FOR UPDATE',
-      [userId],
-    );
-    const row = user.rows[0];
-    if (!row) throw new AppError(401, 'UNAUTHORIZED');
-    if (!row.password_hash) throw new AppError(409, 'PASSWORD_NOT_SET');
-    if (!(await verifyPassword(row.password_hash, currentPassword))) {
-      throw new AppError(401, 'INVALID_CREDENTIALS');
-    }
-
-    await client.query('UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1', [userId, newHash]);
-    await client.query(
-      `
-        UPDATE auth_sessions
-        SET revoked_at = now(), revoked_reason = 'password_changed'
-        WHERE user_id = $1
-          AND revoked_at IS NULL
-          AND family_id <> COALESCE(
-            (SELECT family_id FROM auth_sessions WHERE id = $2 AND user_id = $1),
-            '00000000-0000-0000-0000-000000000000'::uuid
-          )
-      `,
-      [userId, sessionId],
-    );
-  });
 }
 
 /** Most scans / chat messages one export contains; `truncated` says when there were more. */
@@ -273,6 +229,6 @@ export async function exportAccountData(userId: string): Promise<AccountExport> 
       messages: messagesByConversation.get(chat.id) ?? [],
     })),
     truncated: { scans: scans.rows.length > EXPORT_MAX_SCANS, messages: messages.rows.length > EXPORT_MAX_MESSAGES },
-    notIncluded: ['password', 'sign-in sessions and tokens', 'face photos (they are never kept unless you allowed training storage, and are not part of this file)'],
+    notIncluded: ['sign-in sessions and tokens', 'face photos (they are never kept unless you allowed training storage, and are not part of this file)'],
   };
 }

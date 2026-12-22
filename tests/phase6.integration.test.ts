@@ -6,10 +6,6 @@ import sharp from 'sharp';
 import { closeDatabase, pool } from '../src/db/pool.js';
 import type { AiAnalyzeResponse } from '../src/domain/scan.js';
 import { AppError } from '../src/errors/app-error.js';
-import {
-  loginWithExternalIdentity,
-  registerWithEmail,
-} from '../src/services/auth.service.js';
 import { recordAiTrainingConsent } from '../src/services/consent.service.js';
 import { deleteAccount, deleteScanHistory } from '../src/services/privacy.service.js';
 import { getCareRecommendation } from '../src/services/recommendation.service.js';
@@ -19,10 +15,10 @@ import {
   storeConsentedTrainingImage,
   type TrainingImageStorage,
 } from '../src/services/training-image.service.js';
+import { createLegacyPasswordUser, createTestAccount } from './support/test-account.js';
 
 const runIntegrationTests = process.env.RUN_AUTH_INTEGRATION_TESTS === '1';
 const emailPrefix = `probe-phase6-${process.pid}-${Date.now()}`;
-const password = 'Probe-Pass-2026!x';
 
 function analysis(index: number): AiAnalyzeResponse {
   return {
@@ -50,10 +46,10 @@ describe('Phase 6 history and privacy integration', { skip: !runIntegrationTests
   });
 
   test('history is paginated, reconstructed, and scoped to its owner', async () => {
-    const owner = await registerWithEmail(`${emailPrefix}-owner@example.test`, password, {
+    const owner = await createTestAccount(`${emailPrefix}-owner@example.test`, {
       platform: 'ios',
     });
-    const other = await registerWithEmail(`${emailPrefix}-other@example.test`, password, {
+    const other = await createTestAccount(`${emailPrefix}-other@example.test`, {
       platform: 'ios',
     });
     const profileSnapshot = {
@@ -114,7 +110,7 @@ describe('Phase 6 history and privacy integration', { skip: !runIntegrationTests
   });
 
   test('deleting history removes private objects and cascades scan rows', async () => {
-    const owner = await registerWithEmail(`${emailPrefix}-delete-history@example.test`, password, {
+    const owner = await createTestAccount(`${emailPrefix}-delete-history@example.test`, {
       platform: 'ios',
     });
     const scan = await persistCompletedScan(owner.user.id, analysis(10), null);
@@ -148,28 +144,17 @@ describe('Phase 6 history and privacy integration', { skip: !runIntegrationTests
     );
   });
 
-  test('account deletion verifies local passwords and supports passwordless Google users', async () => {
-    const local = await registerWithEmail(`${emailPrefix}-local@example.test`, password, {
-      platform: 'ios',
-    });
-    await assert.rejects(
-      deleteAccount(local.user.id, 'wrong-password'),
-      (error: unknown) => error instanceof AppError && error.code === 'INVALID_CREDENTIALS',
-    );
-    await deleteAccount(local.user.id, password);
-    assert.equal((await pool.query('SELECT 1 FROM users WHERE id = $1', [local.user.id])).rowCount, 0);
+  test('account deletion needs no password, also for an account that still has an old one', async () => {
+    const google = await createTestAccount(`${emailPrefix}-google@example.test`);
+    const legacy = await createLegacyPasswordUser(`${emailPrefix}-legacy@example.test`);
 
-    const google = await loginWithExternalIdentity(
-      {
-        provider: 'google',
-        subject: `${emailPrefix}-google-subject`,
-        email: `${emailPrefix}-google@example.test`,
-        displayName: 'Phase 6 Google User',
-        emailAuthoritative: true,
-      },
-      { platform: 'ios' },
+    for (const userId of [google.user.id, legacy]) {
+      await deleteAccount(userId);
+      assert.equal((await pool.query('SELECT 1 FROM users WHERE id = $1', [userId])).rowCount, 0);
+    }
+    await assert.rejects(
+      deleteAccount(legacy),
+      (error: unknown) => error instanceof AppError && error.code === 'UNAUTHORIZED',
     );
-    await deleteAccount(google.user.id, undefined);
-    assert.equal((await pool.query('SELECT 1 FROM users WHERE id = $1', [google.user.id])).rowCount, 0);
   });
 });

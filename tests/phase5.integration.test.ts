@@ -5,7 +5,6 @@ import sharp from 'sharp';
 
 import { closeDatabase, pool } from '../src/db/pool.js';
 import type { AiAnalyzeResponse } from '../src/domain/scan.js';
-import { registerWithEmail } from '../src/services/auth.service.js';
 import { recordAiTrainingConsent } from '../src/services/consent.service.js';
 import {
   deleteWithdrawnTrainingImages,
@@ -16,6 +15,7 @@ import {
   storeConsentedTrainingImage,
   type TrainingImageStorage,
 } from '../src/services/training-image.service.js';
+import { createTestAccount } from './support/test-account.js';
 
 const runIntegrationTests = process.env.RUN_AUTH_INTEGRATION_TESTS === '1';
 const email = `probe-phase5-${process.pid}-${Date.now()}@example.test`;
@@ -24,7 +24,7 @@ describe('Phase 5 scan persistence integration', { skip: !runIntegrationTests },
   let userId: string;
 
   before(async () => {
-    const auth = await registerWithEmail(email, 'Probe-Pass-2026!x', {
+    const auth = await createTestAccount(email, {
       platform: 'ios',
       deviceName: 'phase5 integration test',
     });

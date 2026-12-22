@@ -3,7 +3,6 @@ import type { PoolClient } from 'pg';
 import { pool } from '../db/pool.js';
 import { withTransaction } from '../db/transaction.js';
 import { AppError } from '../errors/app-error.js';
-import { verifyPassword } from './password.service.js';
 import {
   deleteTrainingImages,
   TrainingImageStorageUnavailableError,
@@ -176,19 +175,11 @@ export async function retryWithdrawnTrainingImageDeletions(): Promise<number> {
 
 export async function deleteAccount(
   userId: string,
-  password: string | undefined,
   storage?: TrainingImageStorage | null,
 ): Promise<void> {
   await withTransaction(async (client) => {
-    const user = await client.query<{ password_hash: string | null }>(
-      'SELECT password_hash FROM users WHERE id = $1 FOR UPDATE',
-      [userId],
-    );
-    const passwordHash = user.rows[0]?.password_hash;
-    if (passwordHash === undefined) throw new AppError(401, 'UNAUTHORIZED');
-    if (passwordHash && (!password || !(await verifyPassword(passwordHash, password)))) {
-      throw new AppError(401, 'INVALID_CREDENTIALS');
-    }
+    const user = await client.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [userId]);
+    if (user.rowCount !== 1) throw new AppError(401, 'UNAUTHORIZED');
 
     const keys = await trainingStorageKeys(client, userId);
     await deleteTrainingImages(keys, storage);

@@ -5,6 +5,7 @@ import { after, before, describe, test } from 'node:test';
 
 import { createApp } from '../src/app.js';
 import { closeDatabase, pool } from '../src/db/pool.js';
+import { createTestAccount } from './support/test-account.js';
 
 type ApiResponse<T> = {
   status: 'success' | 'failed';
@@ -12,11 +13,8 @@ type ApiResponse<T> = {
   error?: { code: string };
 };
 
-type AuthData = { accessToken: string };
-
 const runIntegrationTests = process.env.RUN_AUTH_INTEGRATION_TESTS === '1';
 const emailPrefix = `probe-phase4-${process.pid}-${Date.now()}`;
-const password = 'Probe-Pass-2026!x';
 
 describe('Phase 4 profile and consent integration', { skip: !runIntegrationTests }, () => {
   let server: Server;
@@ -54,14 +52,7 @@ describe('Phase 4 profile and consent integration', { skip: !runIntegrationTests
   }
 
   async function register(suffix: string): Promise<string> {
-    const response = await call<AuthData>('POST', '/auth/register', {
-      email: `${emailPrefix}-${suffix}@example.test`,
-      password,
-      device: { platform: 'ios', deviceName: 'phase4 integration test' },
-    });
-    assert.equal(response.statusCode, 201);
-    assert.ok(response.body.data);
-    return response.body.data.accessToken;
+    return (await createTestAccount(`${emailPrefix}-${suffix}@example.test`)).accessToken;
   }
 
   test('profile is upserted and scoped to the authenticated user', async () => {

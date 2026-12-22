@@ -16,9 +16,9 @@ describe('Phase 6 request validation', () => {
     assert.equal(scanIdSchema.safeParse('550e8400-e29b-41d4-a716-446655440000').success, true);
   });
 
-  it('allows passwordless deletion but validates a supplied password', () => {
+  it('takes an empty body for account deletion', () => {
     assert.deepEqual(deleteAccountSchema.parse({}), {});
-    assert.equal(deleteAccountSchema.safeParse({ password: 'short' }).success, false);
+    assert.equal(deleteAccountSchema.safeParse({ password: 'long-enough-1' }).success, false);
   });
 });
 

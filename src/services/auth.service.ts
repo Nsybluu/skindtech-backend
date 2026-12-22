@@ -9,7 +9,6 @@ import type { AuthResult, AuthUser, DeviceInfo } from '../domain/auth.js';
 import type { VerifiedExternalIdentity } from '../domain/external-identity.js';
 import { canRetryRotatedSession } from '../domain/session-policy.js';
 import { AppError } from '../errors/app-error.js';
-import { hashPassword, performDummyPasswordCheck, verifyPassword } from './password.service.js';
 import {
   createAccessToken,
   createRefreshToken,
@@ -19,7 +18,6 @@ import {
 type UserRow = {
   id: string;
   email: string;
-  password_hash: string | null;
   display_name: string | null;
 };
 
@@ -54,10 +52,6 @@ function toAuthUser(row: UserRow): AuthUser {
 
 function defaultDisplayName(email: string): string {
   return (email.split('@')[0] || 'SKINDTECH User').slice(0, 100);
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === '23505';
 }
 
 async function lockSessionOwner(client: PoolClient, tokenHash: string): Promise<boolean> {
@@ -116,65 +110,6 @@ async function issueSession(
   };
 }
 
-export async function registerWithEmail(
-  email: string,
-  password: string,
-  device: DeviceInfo,
-): Promise<AuthResult> {
-  const passwordHash = await hashPassword(password);
-
-  try {
-    return await withTransaction(async (client) => {
-      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 1))', [email]);
-      const result = await client.query<UserRow>(
-        `
-          INSERT INTO users (email, password_hash, display_name, last_login_at)
-          VALUES ($1, $2, $3, now())
-          RETURNING id, email, password_hash, display_name
-        `,
-        [email, passwordHash, defaultDisplayName(email)],
-      );
-      const user = result.rows[0];
-      if (!user) throw new Error('User insert returned no row');
-      return issueSession(client, user, device);
-    });
-  } catch (error) {
-    if (isUniqueViolation(error)) throw new AppError(409, 'EMAIL_ALREADY_IN_USE');
-    throw error;
-  }
-}
-
-export async function loginWithEmail(
-  email: string,
-  password: string,
-  device: DeviceInfo,
-): Promise<AuthResult> {
-  const result = await pool.query<UserRow>(
-    `
-      SELECT id, email, password_hash, display_name
-      FROM users
-      WHERE email = $1
-      LIMIT 1
-    `,
-    [email],
-  );
-  const user = result.rows[0];
-
-  if (!user?.password_hash) {
-    await performDummyPasswordCheck(password);
-    throw new AppError(401, 'INVALID_CREDENTIALS');
-  }
-
-  if (!(await verifyPassword(user.password_hash, password))) {
-    throw new AppError(401, 'INVALID_CREDENTIALS');
-  }
-
-  return withTransaction(async (client) => {
-    await client.query('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id]);
-    return issueSession(client, user, device);
-  });
-}
-
 export async function loginWithExternalIdentity(
   identity: VerifiedExternalIdentity,
   device: DeviceInfo,
@@ -188,7 +123,6 @@ export async function loginWithExternalIdentity(
           a.id AS account_id,
           u.id,
           u.email,
-          u.password_hash,
           u.display_name
         FROM auth_accounts a
         JOIN users u ON u.id = a.user_id
@@ -207,7 +141,7 @@ export async function loginWithExternalIdentity(
 
     const userResult = await client.query<UserRow>(
       `
-        SELECT id, email, password_hash, display_name
+        SELECT id, email, display_name
         FROM users
         WHERE email = $1
         FOR UPDATE
@@ -234,10 +168,10 @@ export async function loginWithExternalIdentity(
       const created = await client.query<UserRow>(
         `
           INSERT INTO users (
-            email, password_hash, display_name, email_verified_at, last_login_at
+            email, display_name, email_verified_at, last_login_at
           )
-          VALUES ($1, NULL, $2, now(), now())
-          RETURNING id, email, password_hash, display_name
+          VALUES ($1, $2, now(), now())
+          RETURNING id, email, display_name
         `,
         [identity.email, identity.displayName ?? defaultDisplayName(identity.email)],
       );
@@ -288,7 +222,6 @@ export async function rotateRefreshToken(refreshToken: string): Promise<AuthResu
           ) AS family_has_active_session,
           u.id,
           u.email,
-          u.password_hash,
           u.display_name
         FROM auth_sessions s
         JOIN users u ON u.id = s.user_id
@@ -408,7 +341,7 @@ export async function logoutAllSessions(userId: string): Promise<void> {
 
 export async function getAuthUser(userId: string): Promise<AuthUser> {
   const result = await pool.query<UserRow>(
-    `SELECT id, email, password_hash, display_name FROM users WHERE id = $1`,
+    `SELECT id, email, display_name FROM users WHERE id = $1`,
     [userId],
   );
   const user = result.rows[0];

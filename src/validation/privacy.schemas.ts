@@ -29,8 +29,5 @@ export const scanSelectionSchema = z
   })
   .strict();
 
-export const deleteAccountSchema = z
-  .object({
-    password: z.string().min(8).max(128).optional(),
-  })
-  .strict();
+/** The access token alone identifies the account, so `DELETE /account` takes an empty body. */
+export const deleteAccountSchema = z.object({}).strict();

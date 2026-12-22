@@ -4,10 +4,8 @@ import { after, describe, test } from 'node:test';
 import { closeDatabase, pool } from '../src/db/pool.js';
 import type { VerifiedExternalIdentity } from '../src/domain/external-identity.js';
 import { AppError } from '../src/errors/app-error.js';
-import {
-  loginWithExternalIdentity,
-  registerWithEmail,
-} from '../src/services/auth.service.js';
+import { loginWithExternalIdentity } from '../src/services/auth.service.js';
+import { createLegacyPasswordUser } from './support/test-account.js';
 
 const runIntegrationTests = process.env.RUN_AUTH_INTEGRATION_TESTS === '1';
 const emailPrefix = `probe-google-${process.pid}-${Date.now()}`;
@@ -58,7 +56,7 @@ describe('Google account persistence integration', { skip: !runIntegrationTests 
 
   test('auto-links an authoritative Google email to the existing user', async () => {
     const email = `${emailPrefix}-link@gmail.com`;
-    const local = await registerWithEmail(email, 'Probe-Pass-2026!x', device);
+    const existingId = await createLegacyPasswordUser(email);
     const google = await loginWithExternalIdentity(
       identity({
         subject: `${emailPrefix}-gmail-subject`,
@@ -68,12 +66,12 @@ describe('Google account persistence integration', { skip: !runIntegrationTests 
       device,
     );
 
-    assert.equal(google.user.id, local.user.id);
+    assert.equal(google.user.id, existingId);
   });
 
   test('requires explicit linking for a non-authoritative email collision', async () => {
     const email = `${emailPrefix}-collision@example.test`;
-    await registerWithEmail(email, 'Probe-Pass-2026!x', device);
+    await createLegacyPasswordUser(email);
 
     await assert.rejects(
       loginWithExternalIdentity(

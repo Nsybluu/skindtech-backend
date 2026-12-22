@@ -91,16 +91,14 @@ never expose either value to the mobile app or commit it.
 
 ## Authentication
 
-Email/password authentication uses short-lived JWT access tokens and rotating,
-opaque refresh tokens. Refresh-token hashes and revocation state are stored in
+Google is the only way to sign in; there are no password routes. Sessions use
+short-lived JWT access tokens and rotating, opaque refresh tokens. Refresh-token hashes and revocation state are stored in
 PostgreSQL; plaintext refresh tokens are returned only to the mobile client.
 Short grace windows make a lost refresh response or a parallel refresh retryable
 without weakening immediate family-wide revocation on logout or detected reuse.
 Sessions expired for more than 30 days are removed at startup and periodically;
 `SESSION_PURGE_INTERVAL_MS` controls that maintenance interval.
 
-- `POST /auth/register`
-- `POST /auth/login`
 - `POST /auth/google` — exchanges a verified Google ID token for an app session
 - `POST /auth/refresh`
 - `POST /auth/logout`
@@ -113,17 +111,16 @@ Create the ignored local signing secret once before starting the backend:
 openssl rand -base64 48 -out .jwt-access-secret
 ```
 
-Protected endpoints expect `Authorization: Bearer <access-token>`. Passwords use
-Argon2id and are never stored or logged in plaintext.
+Protected endpoints expect `Authorization: Bearer <access-token>`.
 
 `REFRESH_REUSE_GRACE_SECONDS` controls retry tolerance for a recently rotated
 refresh token, while `ACCESS_ROTATION_GRACE_SECONDS` lets already in-flight API
 requests finish briefly after rotation. Set either value to `0` to disable that
 grace without lengthening either token's configured lifetime.
 
-Google Sign-In accepts `{ idToken, device? }` and returns the same session shape
-as email login. Set `GOOGLE_OAUTH_CLIENT_IDS` to the comma-separated allowlist of
-OAuth client IDs used by the app. The backend verifies Google's signature,
+Google Sign-In accepts `{ idToken, device? }` and returns `{ user, accessToken,
+refreshToken, accessTokenExpiresIn }`. Set `GOOGLE_OAUTH_CLIENT_IDS` to the
+comma-separated allowlist of OAuth client IDs used by the app. The backend verifies Google's signature,
 issuer, expiry, audience, authorized party, subject, and verified email before
 creating a session. Google `sub` is the stable provider identifier; email is not.
 
@@ -226,8 +223,8 @@ All routes are scoped to the authenticated user:
 - `GET /scans/:id` returns one scan with its immutable
   `skinProfileSnapshot`, or `404 SCAN_NOT_FOUND`.
 - `DELETE /scans` deletes history and its private R2 objects, then returns `204`.
-- `DELETE /account` returns `204` after cascading all user data. Password-based
-  accounts send `{ "password": "..." }`; passwordless Google accounts send `{}`.
+- `DELETE /account` returns `204` after cascading all user data. The body
+  is empty (`{}`); the access token alone identifies the account.
 
 Deletion fails closed with `503 STORAGE_UNAVAILABLE` if private objects exist
 but R2 cannot be reached/configured, preventing database metadata from being

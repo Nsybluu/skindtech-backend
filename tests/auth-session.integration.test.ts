@@ -7,6 +7,7 @@ import { createApp } from '../src/app.js';
 import { env } from '../src/config/env.js';
 import { closeDatabase, pool } from '../src/db/pool.js';
 import { hashRefreshToken } from '../src/services/token.service.js';
+import { createTestAccount } from './support/test-account.js';
 
 type AuthData = {
   accessToken: string;
@@ -21,7 +22,6 @@ type ApiResponse<T> = {
 
 const runIntegrationTests = process.env.RUN_AUTH_INTEGRATION_TESTS === '1';
 const emailPrefix = `probe-node-${process.pid}-${Date.now()}`;
-const password = 'Probe-Pass-2026!x';
 
 describe(
   'auth session rotation integration',
@@ -69,14 +69,7 @@ describe(
 
     async function register(): Promise<AuthData> {
       emailCounter += 1;
-      const response = await call<AuthData>('POST', '/auth/register', {
-        email: `${emailPrefix}-${emailCounter}@example.test`,
-        password,
-        device: { platform: 'ios', deviceName: 'node integration test' },
-      });
-      assert.equal(response.statusCode, 201);
-      assert.ok(response.body.data);
-      return response.body.data;
+      return createTestAccount(`${emailPrefix}-${emailCounter}@example.test`);
     }
 
     async function refresh(refreshToken: string) {

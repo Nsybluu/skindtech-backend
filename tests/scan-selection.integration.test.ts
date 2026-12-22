@@ -10,7 +10,6 @@ import { createApp } from '../src/app.js';
 import { closeDatabase, pool } from '../src/db/pool.js';
 import type { AiAnalyzeResponse } from '../src/domain/scan.js';
 import { AppError } from '../src/errors/app-error.js';
-import { registerWithEmail } from '../src/services/auth.service.js';
 import { recordAiTrainingConsent } from '../src/services/consent.service.js';
 import { deleteScanHistory, deleteSelectedScans } from '../src/services/privacy.service.js';
 import { persistCompletedScan } from '../src/services/scan-persistence.service.js';
@@ -19,10 +18,10 @@ import {
   TrainingImageStorageUnavailableError,
   type TrainingImageStorage,
 } from '../src/services/training-image.service.js';
+import { createTestAccount } from './support/test-account.js';
 
 const runIntegrationTests = process.env.RUN_AUTH_INTEGRATION_TESTS === '1';
 const emailPrefix = `probe-selection-${process.pid}-${Date.now()}`;
-const password = 'Probe-Pass-2026!x';
 
 function analysis(index: number): AiAnalyzeResponse {
   return {
@@ -90,7 +89,7 @@ after(async () => {
 
 describe('Delete selected scans (service, real PostgreSQL)', { skip: !runIntegrationTests }, () => {
   test('one scan is deleted with its detections; the others stay', async () => {
-    const owner = await registerWithEmail(`${emailPrefix}-one@example.test`, password, { platform: 'ios' });
+    const owner = await createTestAccount(`${emailPrefix}-one@example.test`, { platform: 'ios' });
     const [a, b, c] = (await newScans(owner.user.id, 3)) as [string, string, string];
 
     await deleteSelectedScans(owner.user.id, [b]);
@@ -102,7 +101,7 @@ describe('Delete selected scans (service, real PostgreSQL)', { skip: !runIntegra
   });
 
   test('several scans are deleted at once; unselected scans stay; repeated ids are harmless', async () => {
-    const owner = await registerWithEmail(`${emailPrefix}-many@example.test`, password, { platform: 'ios' });
+    const owner = await createTestAccount(`${emailPrefix}-many@example.test`, { platform: 'ios' });
     const ids = await newScans(owner.user.id, 5, 10);
 
     await deleteSelectedScans(owner.user.id, [ids[0]!, ids[2]!, ids[4]!, ids[0]!.toUpperCase()]);
@@ -111,8 +110,8 @@ describe('Delete selected scans (service, real PostgreSQL)', { skip: !runIntegra
   });
 
   test('a scan of another user (or a missing one) is a 404 and nothing at all is deleted', async () => {
-    const owner = await registerWithEmail(`${emailPrefix}-owner@example.test`, password, { platform: 'ios' });
-    const other = await registerWithEmail(`${emailPrefix}-other@example.test`, password, { platform: 'ios' });
+    const owner = await createTestAccount(`${emailPrefix}-owner@example.test`, { platform: 'ios' });
+    const other = await createTestAccount(`${emailPrefix}-other@example.test`, { platform: 'ios' });
     const mine = await newScans(owner.user.id, 2, 20);
     const theirs = await newScans(other.user.id, 1, 30);
 
@@ -125,7 +124,7 @@ describe('Delete selected scans (service, real PostgreSQL)', { skip: !runIntegra
   });
 
   test('the training images of the selected scans are removed from storage, the others are kept', async () => {
-    const owner = await registerWithEmail(`${emailPrefix}-images@example.test`, password, { platform: 'ios' });
+    const owner = await createTestAccount(`${emailPrefix}-images@example.test`, { platform: 'ios' });
     await recordAiTrainingConsent(owner.user.id, true);
     const { storage, objects } = memoryStorage();
     const ids = await newScans(owner.user.id, 3, 40);
@@ -148,7 +147,7 @@ describe('Delete selected scans (service, real PostgreSQL)', { skip: !runIntegra
   });
 
   test('a storage failure deletes no row; retrying once storage is back succeeds', async () => {
-    const owner = await registerWithEmail(`${emailPrefix}-storage@example.test`, password, { platform: 'ios' });
+    const owner = await createTestAccount(`${emailPrefix}-storage@example.test`, { platform: 'ios' });
     await recordAiTrainingConsent(owner.user.id, true);
     const { storage, objects, control } = memoryStorage();
     const ids = await newScans(owner.user.id, 2, 50);
@@ -178,14 +177,14 @@ describe('Delete selected scans (service, real PostgreSQL)', { skip: !runIntegra
   });
 
   test('scans without images need no storage at all', async () => {
-    const owner = await registerWithEmail(`${emailPrefix}-noimage@example.test`, password, { platform: 'ios' });
+    const owner = await createTestAccount(`${emailPrefix}-noimage@example.test`, { platform: 'ios' });
     const [id] = await newScans(owner.user.id, 1, 60);
     await deleteSelectedScans(owner.user.id, [id!], null);
     assert.equal((await remainingScans(owner.user.id)).size, 0);
   });
 
   test('delete-all keeps deleting everything, also after a partial deletion', async () => {
-    const owner = await registerWithEmail(`${emailPrefix}-all@example.test`, password, { platform: 'ios' });
+    const owner = await createTestAccount(`${emailPrefix}-all@example.test`, { platform: 'ios' });
     const ids = await newScans(owner.user.id, 4, 70);
     await deleteSelectedScans(owner.user.id, [ids[0]!]);
     await deleteScanHistory(owner.user.id, null);
@@ -228,13 +227,8 @@ describe('DELETE /scans/selection (HTTP, real PostgreSQL)', { skip: !runIntegrat
 
   async function account(suffix: string) {
     const email = `${emailPrefix}-http-${suffix}@example.test`;
-    const response = await call('POST', '/auth/register', {
-      body: { email, password, device: { platform: 'ios', deviceName: 'selection test' } },
-    });
-    assert.equal(response.statusCode, 201);
-    const token = (response.body?.data as { accessToken: string }).accessToken;
-    const userId = (await pool.query<{ id: string }>('SELECT id FROM users WHERE email = $1', [email])).rows[0]!.id;
-    return { token, userId };
+    const session = await createTestAccount(email);
+    return { token: session.accessToken, userId: session.user.id };
   }
 
   test('requires authentication', async () => {

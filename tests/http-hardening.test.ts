@@ -33,6 +33,24 @@ describe('HTTP hardening', () => {
     }
   });
 
+  it('has no password routes: Google is the only way to sign in', async () => {
+    const server = createApp().listen(0);
+    try {
+      const address = server.address();
+      assert.ok(address && typeof address !== 'string');
+      for (const path of ['register', 'login', 'password/forgot', 'password/reset']) {
+        const response = await fetch(`http://127.0.0.1:${address.port}/auth/${path}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ email: 'a@example.test', password: 'long-enough-1' }),
+        });
+        assert.equal(response.status, 404, path);
+      }
+    } finally {
+      server.close();
+    }
+  });
+
   it('limits scans by authenticated user and returns Retry-After', async () => {
     const app = express();
     app.post(
