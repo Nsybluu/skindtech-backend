@@ -7,6 +7,10 @@ import { closeDatabase, pool } from '../src/db/pool.js';
 import type { AiAnalyzeResponse } from '../src/domain/scan.js';
 import { registerWithEmail } from '../src/services/auth.service.js';
 import { recordAiTrainingConsent } from '../src/services/consent.service.js';
+import {
+  deleteWithdrawnTrainingImages,
+  usersWithWithdrawnTrainingImages,
+} from '../src/services/privacy.service.js';
 import { persistCompletedScan } from '../src/services/scan-persistence.service.js';
 import {
   storeConsentedTrainingImage,
@@ -133,5 +137,38 @@ describe('Phase 5 scan persistence integration', { skip: !runIntegrationTests },
     assert.match(image.rows[0]?.file_hash ?? '', /^[0-9a-f]{64}$/);
     assert.ok(image.rows[0]?.exif_removed_at);
     assert.equal(image.rows[0]?.training_status, 'pending_review');
+
+    const imageCount = async () =>
+      (await pool.query('SELECT 1 FROM scan_images WHERE scan_id = $1', [result.id])).rowCount;
+    const deleted: string[] = [];
+    const working: TrainingImageStorage = {
+      async put() {},
+      async delete(key) {
+        deleted.push(key);
+      },
+    };
+    const broken: TrainingImageStorage = {
+      async put() {},
+      async delete() {
+        throw new Error('storage is down');
+      },
+    };
+
+    // Consent still granted: nothing may be deleted.
+    assert.equal(await deleteWithdrawnTrainingImages(userId, working), 0);
+    assert.equal(await imageCount(), 1);
+    assert.ok(!(await usersWithWithdrawnTrainingImages()).includes(userId));
+
+    // Withdrawn while storage is down: the row stays, so the deletion can be retried.
+    await recordAiTrainingConsent(userId, false);
+    await assert.rejects(deleteWithdrawnTrainingImages(userId, broken));
+    assert.equal(await imageCount(), 1);
+    assert.ok((await usersWithWithdrawnTrainingImages()).includes(userId));
+
+    assert.equal(await deleteWithdrawnTrainingImages(userId, working), 1);
+    assert.deepEqual(deleted, [`training/${userId}/${result.id}.jpg`]);
+    assert.equal(await imageCount(), 0);
+    assert.ok(!(await usersWithWithdrawnTrainingImages()).includes(userId));
+    assert.equal((await pool.query('SELECT 1 FROM scans WHERE id = $1', [result.id])).rowCount, 1);
   });
 });

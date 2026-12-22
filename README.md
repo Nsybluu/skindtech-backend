@@ -187,7 +187,11 @@ All routes below require an access token:
 - `GET /profile/skin` returns `{ data: { profile: SkinProfile | null } }`.
 - `PUT /profile/skin` validates and upserts the app's `SkinProfile` shape.
 - `GET /consents/ai-training` returns the latest `{ data: { granted } }` decision.
-- `PUT /consents/ai-training` appends a new policy-v1 consent decision.
+- `PUT /consents/ai-training` appends a new policy-v1 consent decision. Sending
+  `granted: false` also deletes the user's stored training photos and answers with
+  `storedPhotosDeleted`. The withdrawal counts even when R2 cannot be reached
+  (`false`); the server retries those deletions at startup and with the periodic
+  session purge. Scans are kept.
 
 Consent history is append-only. A missing consent returns `granted: false`; it
 does not authorize image storage.
@@ -235,6 +239,11 @@ Every completed scan stores a deterministic `rules-v1` care recommendation.
 `GET /scans/:id/recommendation` returns it only to the scan owner. Content uses
 language-neutral semantic keys so the app can localize the existing morning,
 evening, basics, habits, and professional-help UI.
+
+When the scan has a Skin Profile, `content.profileTips` lists extra tip keys chosen
+from its skin type, sensitivity and concerns. `check_avoided_ingredients` only says
+that the user listed ingredients: the text itself stays out of the content, because
+the content is part of the chat context sent to Ollama.
 
 Recommendations are conservative general-care guidance. They never name a
 prescription, specify a dose, or claim to diagnose or treat a condition.

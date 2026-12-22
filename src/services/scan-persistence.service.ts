@@ -28,7 +28,7 @@ export async function persistCompletedScan(
     { id: scanId, scannedAt: completedAt },
     skinProfileSnapshot,
   );
-  const rulesRecommendation = buildCareRecommendation(result);
+  const rulesRecommendation = buildCareRecommendation(result, skinProfileSnapshot);
 
   await withTransaction(async (client) => {
     await client.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [userId]);

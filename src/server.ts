@@ -1,6 +1,7 @@
 import { app } from './app.js';
 import { env } from './config/env.js';
 import { closeDatabase } from './db/pool.js';
+import { retryWithdrawnTrainingImageDeletions } from './services/privacy.service.js';
 import { purgeExpiredSessions } from './services/session-maintenance.service.js';
 
 const server = app.listen(env.port, '0.0.0.0', () => {
@@ -17,8 +18,22 @@ async function runSessionPurge(): Promise<void> {
   }
 }
 
-void runSessionPurge();
-const sessionPurgeTimer = setInterval(runSessionPurge, env.sessionPurgeIntervalMs);
+async function runWithdrawnImageRetry(): Promise<void> {
+  try {
+    const deleted = await retryWithdrawnTrainingImageDeletions();
+    if (deleted > 0) console.log(`Deleted ${deleted} training images after withdrawn consent`);
+  } catch (error) {
+    console.error('Withdrawn image retry failed:', error instanceof Error ? error.message : error);
+  }
+}
+
+async function runMaintenance(): Promise<void> {
+  await runSessionPurge();
+  await runWithdrawnImageRetry();
+}
+
+void runMaintenance();
+const sessionPurgeTimer = setInterval(runMaintenance, env.sessionPurgeIntervalMs);
 sessionPurgeTimer.unref();
 
 let isShuttingDown = false;

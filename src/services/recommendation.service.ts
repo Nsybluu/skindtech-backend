@@ -1,11 +1,49 @@
 import { pool } from '../db/pool.js';
-import type { CareRecommendation, CareRecommendationContent } from '../domain/recommendation.js';
+import type {
+  CareRecommendation,
+  CareRecommendationContent,
+  ProfileTip,
+} from '../domain/recommendation.js';
 import type { ScanResult } from '../domain/scan.js';
-import type { SkinProfile } from '../domain/skin-profile.js';
+import type { SkinConcern, SkinProfile, SkinType } from '../domain/skin-profile.js';
 import { AppError } from '../errors/app-error.js';
 import { generateRecommendationPersonalization } from './llm-recommendation.service.js';
 
-export function buildCareRecommendation(result: ScanResult): CareRecommendationContent {
+const skinTypeTips: Record<SkinType, ProfileTip> = {
+  oily: 'oily_light_moisturizer',
+  dry: 'dry_richer_moisturizer',
+  combination: 'combination_adjust_by_area',
+  normal: 'normal_keep_simple',
+  notSure: 'unsure_start_simple',
+};
+
+/** `acne` has no tip of its own: the routine itself already answers it. */
+const concernTips: Partial<Record<SkinConcern, ProfileTip>> = {
+  excessOil: 'excess_oil_no_overwashing',
+  dryness: 'dryness_moisturize_after_washing',
+  redness: 'redness_avoid_irritation',
+  acneMarks: 'acne_marks_daily_sunscreen',
+};
+
+/**
+ * Only keys leave this function. The ingredient text itself must not be put in the content: the
+ * content is part of the chat context sent to the language model.
+ */
+export function buildProfileTips(profile: SkinProfile): ProfileTip[] {
+  const tips: ProfileTip[] = [skinTypeTips[profile.skinType]];
+  if (profile.sensitivity === 'sensitive') tips.push('sensitive_one_new_product');
+  for (const concern of profile.concerns) {
+    const tip = concernTips[concern];
+    if (tip) tips.push(tip);
+  }
+  if (profile.ingredientsToAvoid.trim() !== '') tips.push('check_avoided_ingredients');
+  return tips;
+}
+
+export function buildCareRecommendation(
+  result: ScanResult,
+  profile: SkinProfile | null = null,
+): CareRecommendationContent {
   const hasVisibleAcne = result.amount !== 'none';
   const hasNodules = result.detectedTypes.some(
     (detected) => detected.type === 'nodule' && detected.count > 0,
@@ -35,6 +73,7 @@ export function buildCareRecommendation(result: ScanResult): CareRecommendationC
       reasons: professionalReasons,
     },
     disclaimer: 'general_care_not_diagnosis',
+    ...(profile ? { profileTips: buildProfileTips(profile) } : {}),
   };
 }
 
