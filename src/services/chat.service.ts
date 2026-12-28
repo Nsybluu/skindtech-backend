@@ -5,6 +5,7 @@ import type { CareRecommendationContent } from '../domain/recommendation.js';
 import type { AcneAmount, AcneLesionType, Severity } from '../domain/scan.js';
 import type { SkinConcern, SkinSensitivity, SkinType } from '../domain/skin-profile.js';
 import { AppError } from '../errors/app-error.js';
+import { describesEmergency, emergencyReply, type EmergencyReply } from './chat-emergency.js';
 import {
   ChatLlmInvalidResponseError,
   ChatLlmTimeoutError,
@@ -13,6 +14,7 @@ import {
   type ChatLlmInput,
   type ChatLlmResult,
 } from './llm-chat.service.js';
+import { describeScanComparison } from './scan-comparison.js';
 
 type ConversationRow = {
   id: string;
@@ -237,7 +239,19 @@ async function buildLlmInput(
         SELECT id, amount_level, severity, completed_at, created_at
         FROM scans
         WHERE user_id = $1 AND status = 'completed'
-        ORDER BY CASE WHEN $2::uuid IS NOT NULL AND id = $2 THEN 0 ELSE 1 END,
+        ORDER BY CASE
+                   WHEN id = $2::uuid THEN 0
+                   -- The scan just before the one the chat is about, needed for the comparison.
+                   WHEN id = (
+                     SELECT earlier.id FROM scans earlier
+                     JOIN scans related ON related.id = $2::uuid AND related.user_id = $1
+                     WHERE earlier.user_id = $1 AND earlier.status = 'completed'
+                       AND earlier.created_at < related.created_at
+                     ORDER BY earlier.created_at DESC, earlier.id DESC
+                     LIMIT 1
+                   ) THEN 1
+                   ELSE 2
+                 END,
                  created_at DESC, id DESC
         LIMIT 5
       `,
@@ -280,6 +294,20 @@ async function buildLlmInput(
     recommendationResult.rows.map((recommendation) => [recommendation.scan_id, recommendation.content]),
   );
   const profile = profileResult.rows[0];
+  const scans = scanResult.rows.map((scan) => ({
+    scannedAt: (scan.completed_at ?? scan.created_at).toISOString().slice(0, 10),
+    amount: scan.amount_level,
+    severity: scan.severity,
+    detectedTypes: detectionsByScan.get(scan.id) ?? [],
+    recommendation: recommendationsByScan.get(scan.id) ?? null,
+  }));
+  // The first row is the scan the chat is about (or the newest one); compare it with the one before it.
+  const [currentRow] = scanResult.rows;
+  const previousIndex = currentRow
+    ? scanResult.rows.findIndex((scan) => scan.created_at < currentRow.created_at)
+    : -1;
+  const current = scans[0];
+  const previous = previousIndex === -1 ? undefined : scans[previousIndex];
 
   return {
     language,
@@ -291,13 +319,8 @@ async function buildLlmInput(
           concerns: profile.main_concerns,
         }
       : null,
-    scans: scanResult.rows.map((scan) => ({
-      scannedAt: (scan.completed_at ?? scan.created_at).toISOString().slice(0, 10),
-      amount: scan.amount_level,
-      severity: scan.severity,
-      detectedTypes: detectionsByScan.get(scan.id) ?? [],
-      recommendation: recommendationsByScan.get(scan.id) ?? null,
-    })),
+    scans,
+    scanComparison: current && previous ? describeScanComparison(current, previous, language) : null,
     recentMessages: messageResult.rows.reverse(),
   };
 }
@@ -310,9 +333,10 @@ export async function sendChatMessage(
 ): Promise<{ userMessage: ChatMessage; assistantMessage: ChatMessage }> {
   const llmInput = await buildLlmInput(userId, conversationId, input.content, input.language);
 
-  let reply: ChatLlmResult;
+  let reply: ChatLlmResult | EmergencyReply;
   try {
-    reply = await generate(llmInput);
+    // Emergency signs never reach the model, and are answered even when Ollama is off.
+    reply = describesEmergency(input.content) ? emergencyReply(input.language) : await generate(llmInput);
   } catch (error) {
     if (error instanceof ChatLlmTimeoutError) throw new AppError(504, 'CHAT_TIMEOUT');
     if (error instanceof ChatLlmInvalidResponseError) {

@@ -7,6 +7,7 @@ import type {
 } from '../domain/recommendation.js';
 import type { ScanResult } from '../domain/scan.js';
 import type { SkinProfile } from '../domain/skin-profile.js';
+import { hasUnsafeText, humanizeCodes, removeCodes } from './llm-text.js';
 
 const localizedTextSchema = z
   .object({
@@ -59,12 +60,6 @@ const outputJsonSchema = {
   },
 } as const;
 
-const unsafeText = [
-  /https?:\/\//iu,
-  /\b(?:diagnos(?:e|ed|is)|prescri(?:be|ption)|dosage|isotretinoin|tretinoin|adapalene|antibiotic)\b/iu,
-  /(?:วินิจฉัย|ใบสั่งยา|สั่งยา|ปริมาณยา|ยาปฏิชีวนะ|ไอโซเตรทติโนอิน|เตรทติโนอิน)/u,
-];
-
 export type RecommendationLlmInput = {
   scan: Pick<ScanResult, 'amount' | 'severity' | 'detectedTypes'>;
   profile: Pick<SkinProfile, 'skinType' | 'sensitivity' | 'concerns'> | null;
@@ -91,7 +86,7 @@ function assertSafePersonalization(value: RecommendationPersonalization): void {
     value.summary.th,
     ...value.tips.flatMap((tip) => [tip.en, tip.th]),
   ].join('\n');
-  if (unsafeText.some((pattern) => pattern.test(text))) {
+  if (hasUnsafeText(text)) {
     throw new Error('LLM recommendation failed the safety text filter');
   }
 }
@@ -104,6 +99,8 @@ function promptFor(input: RecommendationLlmInput): string {
       'Do not recommend medicines, active ingredients, brands, doses, or percentages.',
       'Do not change the routine or professional-help decision supplied by the rules engine.',
       'Do not mention confidence scores or claim clinical certainty.',
+      'Keep every text to one or two short, complete sentences, at most 180 characters.',
+      'In the summary, say what matters most for this skin; do not list the routine step by step.',
       'Return only the requested JSON object.',
     ],
     scan: {
@@ -112,13 +109,13 @@ function promptFor(input: RecommendationLlmInput): string {
       detectedTypes: input.scan.detectedTypes.map(({ type, count }) => ({ type, count })),
     },
     profile: input.profile,
-    approvedRoutine: {
+    approvedRoutine: humanizeCodes({
       morningSteps: input.rules.morningSteps,
       eveningSteps: input.rules.eveningSteps,
       basics: input.rules.basics,
       habits: input.rules.habits,
       professionalHelp: input.rules.professionalHelp,
-    },
+    }),
   });
 }
 
@@ -163,7 +160,9 @@ export async function requestOllamaRecommendation(
   } catch {
     throw new Error('Ollama returned malformed recommendation JSON');
   }
-  const personalization = personalizationSchema.parse(parsedContent);
+  const raw = personalizationSchema.parse(parsedContent);
+  const clean = ({ en, th }: { en: string; th: string }) => ({ en: removeCodes(en), th: removeCodes(th) });
+  const personalization = { summary: clean(raw.summary), tips: raw.tips.map(clean) };
   assertSafePersonalization(personalization);
   return {
     provider: 'ollama',

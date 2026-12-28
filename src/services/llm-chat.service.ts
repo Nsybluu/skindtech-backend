@@ -5,6 +5,7 @@ import type { ChatUrgency } from '../domain/chat.js';
 import type { CareRecommendationContent } from '../domain/recommendation.js';
 import type { AcneAmount, AcneLesionType, Severity } from '../domain/scan.js';
 import type { SkinConcern, SkinSensitivity, SkinType } from '../domain/skin-profile.js';
+import { hasUnsafeText, humanizeCodes, removeCodes } from './llm-text.js';
 
 const chatOutputSchema = z
   .object({
@@ -29,12 +30,6 @@ const outputJsonSchema = {
   },
 } as const;
 
-const unsafeAnswer = [
-  /https?:\/\//iu,
-  /\b(?:diagnos(?:e|ed|is)|prescri(?:be|bed|ption)|dosage|isotretinoin|tretinoin|adapalene|antibiotic)\b/iu,
-  /(?:วินิจฉัย|ใบสั่งยา|สั่งยา|ปริมาณยา|ยาปฏิชีวนะ|ไอโซเตรทติโนอิน|เตรทติโนอิน)/u,
-];
-
 export type ChatLlmInput = {
   language: 'th' | 'en';
   question: string;
@@ -50,6 +45,8 @@ export type ChatLlmInput = {
     detectedTypes: Array<{ type: AcneLesionType; count: number }>;
     recommendation: CareRecommendationContent | null;
   }>;
+  /** Counted by the Backend and already written in `language`; null when there is no earlier scan. */
+  scanComparison: string | null;
   recentMessages: Array<{ role: 'user' | 'assistant'; content: string }>;
 };
 
@@ -58,7 +55,7 @@ export type ChatLlmResult = {
   urgency: ChatUrgency;
   provider: 'ollama';
   model: string;
-  promptVersion: 'chat-v2';
+  promptVersion: 'chat-v3';
 };
 
 export type OllamaChatConfig = {
@@ -93,6 +90,7 @@ const STYLE_RULES = [
   'Start with the scan results only when the user asks about their scan or their skin. Otherwise do not summarise the scan.',
   'Do not guess or name a condition or acne type for symptoms the user describes (for example do not say "it may be a nodule"). Describe what they wrote in simple words and what to do about it.',
   'Mention seeing a professional only when the user describes pain, swelling, worsening, spreading, or something that does not go away. Do not add it to a general question, and do not add it to an answer about what a term means.',
+  'When the user asks whether their skin changed, improved or got worse, use only scanComparison: give the total and say clearly if any kind went up. Never count or compare the scans yourself. If scanComparison is null, say there is no earlier scan to compare with yet.',
   'Set urgency to routine for general, definition and scan-explanation questions. Use professional only for pain, swelling, worsening or persistence; urgent only for emergency signs.',
 ] as const;
 
@@ -105,9 +103,9 @@ export const THAI_SKIN_TERMS = {
   papule: 'สิวตุ่มนูน',
   pustule: 'สิวหัวหนอง',
   nodule: 'สิวก้อนลึก',
-  inflammatory_acne: 'สิวอักเสบ',
-  picking_or_squeezing: 'การแกะหรือบีบสิว',
-  gentle_cleanser: 'โฟมล้างหน้าสูตรอ่อนโยน',
+  'inflammatory acne': 'สิวอักเสบ',
+  'picking or squeezing': 'การแกะหรือบีบสิว',
+  'gentle cleanser': 'โฟมล้างหน้าสูตรอ่อนโยน',
   sunscreen: 'ครีมกันแดด',
   moisturizer: 'มอยส์เจอไรเซอร์',
 } as const;
@@ -136,7 +134,8 @@ function promptFor(input: ChatLlmInput, extraRules: string[] = []): string {
       'Return only the requested JSON object.',
     ],
     profile: input.profile,
-    scanHistory: input.scans,
+    scanHistory: humanizeCodes(input.scans),
+    scanComparison: input.scanComparison,
     recentConversation: input.recentMessages,
     question: input.question,
   });
@@ -151,13 +150,15 @@ export async function requestOllamaChat(
   config: OllamaChatConfig,
   fetchImplementation: typeof fetch = globalThis.fetch,
 ): Promise<ChatLlmResult> {
+  // One deadline for both tries, so an answer never takes longer than the caller was told to wait.
+  const signal = AbortSignal.timeout(config.timeoutMs);
   try {
-    return await requestOnce(input, config, fetchImplementation, []);
+    return await requestOnce(input, config, fetchImplementation, signal, []);
   } catch (error) {
     if (!(error instanceof ChatLlmWordingError)) throw error;
     const retry = `Your previous answer used the forbidden words ${error.words.map((word) => `"${word}"`).join(', ')}. Write the answer again without them, using the words in thaiSkinTerms.`;
     try {
-      return await requestOnce(input, config, fetchImplementation, [retry]);
+      return await requestOnce(input, config, fetchImplementation, signal, [retry]);
     } catch (second) {
       if (second instanceof ChatLlmWordingError) throw new ChatLlmInvalidResponseError('Ollama kept using a forbidden Thai term');
       throw second;
@@ -169,6 +170,7 @@ async function requestOnce(
   input: ChatLlmInput,
   config: OllamaChatConfig,
   fetchImplementation: typeof fetch,
+  signal: AbortSignal,
   extraRules: string[],
 ): Promise<ChatLlmResult> {
   let response: Response;
@@ -191,7 +193,7 @@ async function requestOnce(
           { role: 'user', content: promptFor(input, extraRules) },
         ],
       }),
-      signal: AbortSignal.timeout(config.timeoutMs),
+      signal,
     });
   } catch (error) {
     if (error instanceof Error && error.name === 'TimeoutError') {
@@ -205,8 +207,9 @@ async function requestOnce(
   try {
     const ollamaResponse = ollamaResponseSchema.parse(await response.json());
     if (!ollamaResponse.done) throw new Error('incomplete response');
-    const parsed = chatOutputSchema.parse(JSON.parse(ollamaResponse.message.content));
-    if (unsafeAnswer.some((pattern) => pattern.test(parsed.answer))) {
+    const raw = chatOutputSchema.parse(JSON.parse(ollamaResponse.message.content));
+    const parsed = { ...raw, answer: removeCodes(raw.answer) };
+    if (hasUnsafeText(parsed.answer)) {
       throw new Error('unsafe response');
     }
     const wrongWords = input.language === 'th' ? WRONG_THAI_TERMS.filter((word) => parsed.answer.includes(word)) : [];
@@ -215,7 +218,7 @@ async function requestOnce(
       ...parsed,
       provider: 'ollama',
       model: ollamaResponse.model,
-      promptVersion: 'chat-v2',
+      promptVersion: 'chat-v3',
     };
   } catch (error) {
     if (error instanceof ChatLlmWordingError) throw error;

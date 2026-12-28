@@ -38,7 +38,7 @@ const input: RecommendationLlmInput = {
 
 const config = {
   baseUrl: 'http://127.0.0.1:11434',
-  model: 'qwen3:14b',
+  model: 'gemma4:12b',
   contextLength: 4_096,
   timeoutMs: 1_000,
 };
@@ -46,7 +46,7 @@ const config = {
 function ollamaResponse(content: unknown): Response {
   return new Response(
     JSON.stringify({
-      model: 'qwen3:14b',
+      model: 'gemma4:12b',
       message: { role: 'assistant', content: JSON.stringify(content) },
       done: true,
     }),
@@ -73,7 +73,7 @@ describe('Ollama recommendation personalization', () => {
       });
     });
 
-    assert.equal(result.model, 'qwen3:14b');
+    assert.equal(result.model, 'gemma4:12b');
     assert.equal(result.personalization.tips.length, 1);
     const parsedRequest = JSON.parse(requestBody) as {
       format: { additionalProperties: boolean };
@@ -115,7 +115,7 @@ describe('Ollama recommendation personalization', () => {
       requestOllamaRecommendation(input, config, async () =>
         new Response(
           JSON.stringify({
-            model: 'qwen3:14b',
+            model: 'gemma4:12b',
             message: { role: 'assistant', content: 'not json' },
             done: true,
           }),

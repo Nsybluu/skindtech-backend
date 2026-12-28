@@ -92,14 +92,15 @@ describe('Phase 10 AI Chat integration', { skip: !runIntegrationTests }, () => {
           answer: 'ผลล่าสุดอยู่ในระดับปานกลาง ควรดูแลอย่างอ่อนโยนและติดตามต่อเนื่อง',
           urgency: 'routine',
           provider: 'ollama',
-          model: 'qwen3:14b',
-          promptVersion: 'chat-v2',
+          model: 'gemma4:12b',
+          promptVersion: 'chat-v3',
         };
       },
     );
 
     assert.equal(captured?.profile?.skinType, 'oily');
     assert.equal(captured?.scans.length, 1);
+    assert.equal(captured?.scanComparison, null);
     assert.deepEqual(captured?.scans[0]?.detectedTypes, [{ type: 'papule', count: 1 }]);
     assert.equal(result.userMessage.role, 'user');
     assert.equal(result.assistantMessage.safety?.urgency, 'routine');
@@ -113,6 +114,65 @@ describe('Phase 10 AI Chat integration', { skip: !runIntegrationTests }, () => {
       listChatMessages(secondUserId, conversation.id, { limit: 20 }),
       (error: unknown) => error instanceof AppError && error.code === 'CHAT_CONVERSATION_NOT_FOUND',
     );
+  });
+
+  test('answers an emergency by rule and saves it, without asking the model', async () => {
+    const conversation = await createChatConversation(firstUserId);
+    const result = await sendChatMessage(
+      firstUserId,
+      conversation.id,
+      { content: 'หน้าบวม หายใจไม่ออกหลังใช้ครีมใหม่', language: 'th' },
+      async () => {
+        throw new ChatLlmUnavailableError('the model must not be asked');
+      },
+    );
+    assert.equal(result.assistantMessage.safety?.urgency, 'urgent');
+    assert.match(result.assistantMessage.content, /1669/);
+    const saved = await listChatMessages(firstUserId, conversation.id, { limit: 20 });
+    assert.equal(saved.messages.length, 2);
+    await deleteChatConversation(firstUserId, conversation.id);
+  });
+
+  test('compares the scan the chat is about with the one just before it', async () => {
+    const ids: string[] = [];
+    // Oldest first: 1, 2, 3 … 7 papules, one scan a day, all older than the scan made in before().
+    for (let papules = 1; papules <= 7; papules += 1) {
+      const scan = await pool.query<{ id: string }>(
+        `
+          INSERT INTO scans (
+            user_id, status, acne_count, amount_level, severity, model_name, model_version,
+            completed_at, created_at
+          ) VALUES ($1, 'completed', $2, 'mild', 'mild', 'yolo', 'test-model',
+                    now() - ($3 || ' days')::interval, now() - ($3 || ' days')::interval)
+          RETURNING id
+        `,
+        [firstUserId, papules, String(10 - papules)],
+      );
+      const id = scan.rows[0]!.id;
+      ids.push(id);
+      for (let index = 0; index < papules; index += 1) {
+        await pool.query(
+          `INSERT INTO scan_detections (scan_id, acne_type, confidence, x, y, width, height)
+           VALUES ($1, 'papule', 0.9, 0.1, 0.1, 0.02, 0.02)`,
+          [id],
+        );
+      }
+    }
+    const comparisonFor = async (scanId?: string) => {
+      const conversation = await createChatConversation(firstUserId, scanId);
+      let captured: ChatLlmInput | null = null;
+      await assert.rejects(
+        sendChatMessage(firstUserId, conversation.id, { content: 'ดีขึ้นไหม', language: 'th' }, async (input) => {
+          captured = input;
+          throw new ChatLlmUnavailableError('captured');
+        }),
+      );
+      await deleteChatConversation(firstUserId, conversation.id);
+      return (captured as ChatLlmInput | null)?.scanComparison;
+    };
+    assert.match((await comparisonFor()) ?? '', /รวมลดลงจาก 7 เป็น 1 จุด/);
+    assert.match((await comparisonFor(ids[1])) ?? '', /รวมเพิ่มขึ้นจาก 1 เป็น 2 จุด/);
+    assert.equal(await comparisonFor(ids[0]), null);
   });
 
   test('does not persist a partial user message when Ollama is unavailable', async () => {

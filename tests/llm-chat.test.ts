@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
+import type { ScanResult } from '../src/domain/scan.js';
 import type { ChatLlmInput } from '../src/services/llm-chat.service.js';
 import {
   ChatLlmInvalidResponseError,
   ChatLlmUnavailableError,
   requestOllamaChat,
 } from '../src/services/llm-chat.service.js';
+import { buildCareRecommendation } from '../src/services/recommendation.service.js';
 
 const input: ChatLlmInput = {
   language: 'th',
@@ -21,12 +23,13 @@ const input: ChatLlmInput = {
       recommendation: null,
     },
   ],
+  scanComparison: null,
   recentMessages: [{ role: 'user', content: 'ผิวมันขึ้นเล็กน้อย' }],
 };
 
 const config = {
   baseUrl: 'http://127.0.0.1:11434',
-  model: 'qwen3:14b',
+  model: 'gemma4:12b',
   contextLength: 4_096,
   timeoutMs: 1_000,
 };
@@ -34,7 +37,7 @@ const config = {
 function ollamaResponse(content: unknown): Response {
   return new Response(
     JSON.stringify({
-      model: 'qwen3:14b',
+      model: 'gemma4:12b',
       message: { role: 'assistant', content: JSON.stringify(content) },
       done: true,
     }),
@@ -53,7 +56,7 @@ describe('Ollama AI chat', () => {
       });
     });
 
-    assert.equal(result.model, 'qwen3:14b');
+    assert.equal(result.model, 'gemma4:12b');
     assert.equal(result.urgency, 'routine');
     const request = JSON.parse(body) as {
       format: { additionalProperties: boolean };
@@ -81,7 +84,7 @@ describe('Ollama AI chat', () => {
       body = String(init?.body ?? '');
       return ollamaResponse({ answer: 'ผิวมันควรล้างหน้าเบา ๆ วันละสองครั้ง', urgency: 'routine' });
     });
-    assert.equal(result.promptVersion, 'chat-v2');
+    assert.equal(result.promptVersion, 'chat-v3');
 
     const user = (JSON.parse(body) as { messages: Array<{ role: string; content: string }> }).messages.find(
       (message) => message.role === 'user',
@@ -182,6 +185,45 @@ describe('Ollama AI chat', () => {
       ),
       ChatLlmInvalidResponseError,
     );
+  });
+
+  it('shares one deadline between both tries', async () => {
+    const signals: unknown[] = [];
+    await assert.rejects(
+      requestOllamaChat(input, config, async (_url, init) => {
+        signals.push(init?.signal);
+        return ollamaResponse({ answer: 'อย่าขูดสิวนะ', urgency: 'routine' });
+      }),
+    );
+    assert.equal(signals.length, 2);
+    assert.equal(signals[0], signals[1]);
+  });
+
+  it('keeps our codes out of the prompt and out of the answer', async () => {
+    let body = '';
+    const result = await requestOllamaChat(
+      {
+        ...input,
+        scans: [
+          {
+            ...input.scans[0]!,
+            recommendation: buildCareRecommendation({
+              amount: 'moderate',
+              severity: 'moderate',
+              detectedTypes: [],
+            } as unknown as ScanResult),
+          },
+        ],
+      },
+      config,
+      async (_url, init) => {
+        body = String(init?.body ?? '');
+        return ollamaResponse({ answer: 'ใช้โฟมล้างหน้าสูตรอ่อนโยน (gentle_cleanser) ทุกวัน', urgency: 'routine' });
+      },
+    );
+    assert.doesNotMatch(body, /gentle_cleanser/);
+    assert.match(body, /gentle cleanser/);
+    assert.equal(result.answer, 'ใช้โฟมล้างหน้าสูตรอ่อนโยน ทุกวัน');
   });
 
   it('classifies provider HTTP failures as unavailable', async () => {
