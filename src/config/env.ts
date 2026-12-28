@@ -129,9 +129,9 @@ export const env = Object.freeze({
   llmProvider: readLlmProvider(),
   ollamaBaseUrl: readHttpUrl('OLLAMA_BASE_URL', 'http://127.0.0.1:11434'),
   ollamaRecommendationModel:
-    process.env.OLLAMA_RECOMMENDATION_MODEL?.trim() || 'qwen3:14b',
-  ollamaContextLength: readInteger('OLLAMA_CONTEXT_LENGTH', 4_096),
-  llmTimeoutMs: readInteger('LLM_TIMEOUT_MS', 20_000),
+    process.env.OLLAMA_RECOMMENDATION_MODEL?.trim() || 'gemma4:12b',
+  ollamaContextLength: readInteger('OLLAMA_CONTEXT_LENGTH', 8_192),
+  llmTimeoutMs: readInteger('LLM_TIMEOUT_MS', 60_000),
   healthDetailsToken: process.env.HEALTH_DETAILS_TOKEN?.trim() || null,
   trustProxyHops: readInteger('TRUST_PROXY_HOPS', 0, 0),
   maxUploadBytes: readInteger('MAX_UPLOAD_BYTES', 10 * 1024 * 1024),

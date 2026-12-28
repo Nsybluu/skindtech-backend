@@ -175,7 +175,11 @@ or free-form ingredients-to-avoid text.
 
 Messages are limited to 1,000 characters and 10 generated replies per user per
 10 minutes. Model output must match a strict JSON schema and pass a medical
-safety filter before the user/assistant pair is committed atomically. If Ollama
+safety filter before the user/assistant pair is committed atomically. Emergency
+signs (for example trouble breathing) are answered by fixed rules
+(`chat-emergency.ts`) without the model, also when Ollama is off. The change since
+the scan before is counted by the Backend (`scan-comparison.ts`); the model only
+repeats it. Keep `LLM_TIMEOUT_MS` (default 60 s) below the app's chat timeout (75 s). If Ollama
 is disabled, unavailable, times out, or returns unsafe output, no partial user
 message is stored. Chat responses always carry the
 `general_information_not_diagnosis` disclaimer and an urgency hint for UI
@@ -252,7 +256,7 @@ prescription, specify a dose, or claim to diagnose or treat a condition.
 Optional Ollama personalization can add a short bilingual summary and tips while
 leaving every rules-v1 care step and professional-help decision unchanged. Set
 `LLM_PROVIDER=ollama`, `OLLAMA_BASE_URL`, and `OLLAMA_RECOMMENDATION_MODEL`
-(default `qwen3:14b`) to enable it. The request contains structured scan counts
+(default `gemma4:12b`) to enable it. The request contains structured scan counts
 and profile enums only: no image, user ID, email, confidence values, or free-form
 ingredients text. Output must match a strict JSON schema and pass a safety text
 filter. Generation runs after the rules result is stored and never blocks scan
